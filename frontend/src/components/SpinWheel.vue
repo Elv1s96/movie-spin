@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onBeforeUnmount } from 'vue'
+import { effectiveWeights, type SpinMode } from '../lib/spin-weights'
 
 export interface Segment {
   id: string
@@ -8,10 +9,15 @@ export interface Segment {
   posterUrl?: string | null
 }
 
-const props = defineProps<{
-  segments: Segment[]
-  spinning: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    segments: Segment[]
+    spinning: boolean
+    // Режим спіна: у «на вибування» сектор обернено пропорційний вазі.
+    mode?: SpinMode
+  }>(),
+  { mode: 'winner' },
+)
 
 // Палітра секторів: 8 виразно різних відтінків, впорядкованих тепле/холодне
 // через один, щоб сусідні сектори добре контрастували. Синхронізована з
@@ -36,12 +42,14 @@ let raf = 0
 let craf = 0
 let parts: any[] = []
 
-// Ефективні ваги: ≤0 → 0; якщо всі нульові — рівні шанси (як на бекенді).
-const effWeights = computed(() => {
-  const w = props.segments.map((s) => (s.weight > 0 ? s.weight : 0))
-  const total = w.reduce((s, x) => s + x, 0)
-  return total > 0 ? w : props.segments.map(() => 1)
-})
+// Ефективні ваги — та сама формула, що й на бекенді (див. lib/spin-weights.ts),
+// інакше стрілка зупинялась би не на тому секторі.
+const effWeights = computed(() =>
+  effectiveWeights(
+    props.segments.map((s) => s.weight),
+    props.mode,
+  ),
+)
 
 const total = computed(() => effWeights.value.reduce((s, x) => s + x, 0) || 1)
 

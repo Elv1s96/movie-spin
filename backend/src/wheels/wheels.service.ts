@@ -5,7 +5,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AddItemDto, CreateWheelDto, UpdateWheelDto } from './dto/wheel.dto';
+import {
+  AddItemDto,
+  CreateWheelDto,
+  SpinDto,
+  UpdateWheelDto,
+} from './dto/wheel.dto';
+import { effectiveWeights } from './spin-weights';
 
 // Стабільний порядок секторів — фронт рендерить у цьому ж порядку, тож індекс
 // переможця з бекенду однозначно вказує на сектор.
@@ -193,7 +199,7 @@ export class WheelsService {
 
   // ── Спін: зважений вибір переможця на бекенді ──
 
-  async spin(wheelId: string, userId: string, itemIds?: string[]) {
+  async spin(wheelId: string, userId: string, dto: SpinDto) {
     await this.assertWheelOwned(wheelId, userId);
 
     const all = await this.prisma.wheelItem.findMany({
@@ -203,6 +209,7 @@ export class WheelsService {
     });
 
     // Режим «на вибування» надсилає лише активні позиції; порожньо → усі.
+    const itemIds = dto.itemIds;
     const active = new Set(itemIds ?? []);
     const items = itemIds?.length ? all.filter((i) => active.has(i.id)) : all;
 
@@ -210,11 +217,13 @@ export class WheelsService {
       throw new BadRequestException('Потрібно щонайменше 2 позиції');
     }
 
-    // Вага ≤ 0 → 0 (не випадає); якщо всі нульові — рівні шанси.
-    const weights = items.map((i) => (i.weight > 0 ? i.weight : 0));
-    let total = weights.reduce((s, w) => s + w, 0);
-    const effective = total > 0 ? weights : items.map(() => 1);
-    total = effective.reduce((s, w) => s + w, 0);
+    // Ваги → шанси залежно від режиму: у «на вибування» більша вага означає
+    // менший шанс вилетіти. Той самий розрахунок малює сектори на фронті.
+    const effective = effectiveWeights(
+      items.map((i) => i.weight),
+      dto.mode ?? 'winner',
+    );
+    const total = effective.reduce((s, w) => s + w, 0);
 
     let r = Math.random() * total;
     let index = effective.length - 1;

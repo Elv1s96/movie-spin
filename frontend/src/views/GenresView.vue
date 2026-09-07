@@ -3,6 +3,7 @@
 // фільмів на кожному жанрі, перейменуванням та видаленням.
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { http, apiError } from '../api/http'
+import { askConfirm } from '../lib/confirm'
 import AppHeader from '../components/AppHeader.vue'
 import type { Genre, Movie } from '../types'
 
@@ -130,8 +131,13 @@ async function saveRename(g: Genre) {
 }
 
 async function remove(g: Genre & { count: number }) {
-  const tail = g.count ? ` Він зникне з ${g.count} фільм(ів).` : ''
-  if (!confirm(`Видалити жанр «${g.name}» з каталогу?${tail}`)) return
+  const ok = await askConfirm({
+    title: `Видалити жанр «${g.name}» з каталогу?`,
+    text: g.count ? `Він зникне з ${g.count} фільм(ів).` : undefined,
+    confirmText: 'Видалити',
+    danger: true,
+  })
+  if (!ok) return
   error.value = ''
   try {
     await http.delete(`/genres/${g.id}`)

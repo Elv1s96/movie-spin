@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, onUnmounted, computed, watch } from 'vue'
 import { http, apiError } from '../api/http'
+import { askConfirm } from '../lib/confirm'
 import AppHeader from '../components/AppHeader.vue'
 import type { Movie, Genre, WheelSummary, ShareInfo, SuggestSession, SuggestMode } from '../types'
 
@@ -425,7 +426,13 @@ async function patchWatched(m: Movie, watched: boolean, watchedAt: string | null
 }
 
 async function remove(id: string) {
-  if (!confirm('Видалити фільм з бібліотеки? Він зникне з усіх коліс.')) return
+  const ok = await askConfirm({
+    title: 'Видалити фільм з бібліотеки?',
+    text: 'Він зникне з усіх коліс, де стоїть.',
+    confirmText: 'Видалити',
+    danger: true,
+  })
+  if (!ok) return
   try {
     await http.delete(`/movies/${id}`)
     movies.value = movies.value.filter((m) => m.id !== id)
@@ -592,12 +599,12 @@ async function startSession() {
 }
 
 async function closeSession() {
-  if (
-    !confirm(
-      'Закрити пропонування? Гості більше не зможуть додавати фільми, а колесо з набраними лишиться.',
-    )
-  )
-    return
+  const ok = await askConfirm({
+    title: 'Закрити пропонування?',
+    text: 'Гості більше не зможуть додавати фільми, а колесо з набраними лишиться.',
+    confirmText: 'Закрити',
+  })
+  if (!ok) return
   sessionBusy.value = true
   shareError.value = ''
   try {

@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { http, apiError } from '../api/http'
+import { askConfirm } from '../lib/confirm'
 import AppHeader from '../components/AppHeader.vue'
 import type { WheelSummary } from '../types'
 
@@ -37,7 +38,13 @@ async function create() {
 }
 
 async function remove(id: string) {
-  if (!confirm('Видалити це колесо разом з фільмами?')) return
+  const ok = await askConfirm({
+    title: 'Видалити це колесо?',
+    text: 'Його список позицій зникне. Фільми з бібліотеки лишаться на місці.',
+    confirmText: 'Видалити',
+    danger: true,
+  })
+  if (!ok) return
   try {
     await http.delete(`/wheels/${id}`)
     wheels.value = wheels.value.filter((w) => w.id !== id)

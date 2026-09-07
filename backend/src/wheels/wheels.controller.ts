@@ -97,7 +97,7 @@ export class WheelsController {
     @Param('id') id: string,
     @Body() dto: SpinDto,
   ) {
-    return this.wheels.spin(id, user.id, dto.itemIds);
+    return this.wheels.spin(id, user.id, dto);
   }
 
   @Get(':id/history')

@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { http, apiError } from '../api/http'
 import type { Wheel, WheelItem, Movie, SpinResult, SpinHistoryEntry } from '../types'
 import SpinWheel, { type Segment } from '../components/SpinWheel.vue'
+import { effectiveWeights } from '../lib/spin-weights'
+import { askConfirm } from '../lib/confirm'
 
 const route = useRoute()
 const router = useRouter()
@@ -81,16 +83,19 @@ const segments = computed<Segment[]>(() =>
   })),
 )
 
-const totalWeight = computed(() => {
-  const w = activeItems.value.map((it) => (it.weight > 0 ? it.weight : 0))
-  const t = w.reduce((s, x) => s + x, 0)
-  return t > 0 ? t : activeItems.value.length || 1
+// Шанс кожної активної позиції потрапити під стрілку, у відсотках. У режимі
+// «на вибування» це шанс вилетіти, тож більша вага дає менший відсоток.
+const chances = computed(() => {
+  const eff = effectiveWeights(
+    activeItems.value.map((it) => it.weight),
+    mode.value,
+  )
+  const total = eff.reduce((s, x) => s + x, 0) || 1
+  return eff.map((x) => (x / total) * 100)
 })
 
-function pct(it: WheelItem): string {
-  const anyPos = activeItems.value.some((x) => x.weight > 0)
-  const eff = anyPos ? (it.weight > 0 ? it.weight : 0) : 1
-  const p = (eff / totalWeight.value) * 100
+function pct(i: number): string {
+  const p = chances.value[i] ?? 0
   return p.toFixed(p < 10 ? 1 : 0)
 }
 
@@ -124,7 +129,13 @@ async function loadHistory() {
 }
 
 async function clearHistory() {
-  if (!confirm('Очистити історію спінів цього колеса?')) return
+  const ok = await askConfirm({
+    title: 'Очистити історію спінів цього колеса?',
+    text: 'Список останніх результатів зникне. Самі позиції колеса лишаться.',
+    confirmText: 'Очистити',
+    danger: true,
+  })
+  if (!ok) return
   try {
     await http.delete(`/wheels/${wheelId}/history`)
     history.value = []
@@ -193,7 +204,11 @@ async function doSpin() {
   error.value = ''
   try {
     const ids = activeItems.value.map((it) => it.id)
-    const { data } = await http.post<SpinResult>(`/wheels/${wheelId}/spin`, { itemIds: ids })
+    // Режим потрібен і бекенду: він рахує шанси з тих самих ваг, що й сектори.
+    const { data } = await http.post<SpinResult>(`/wheels/${wheelId}/spin`, {
+      itemIds: ids,
+      mode: mode.value,
+    })
     await wheelRef.value?.spinTo(data.index, spinDuration.value * 1000)
     winner.value = data.winner
     // Режим «на вибування»: прибираємо того, хто випав. Коли лишається один —
@@ -242,7 +257,8 @@ onMounted(load)
           </div>
         </div>
         <p v-if="mode === 'elimination'" class="set-hint">
-          Кожен прокрут прибирає переможця з колеса. Кнопка «Відновити список» повертає всіх.
+          Кожен прокрут прибирає з колеса того, на кого вказала стрілка. Вага тут працює навпаки:
+          більша вага = тонший сектор = менший шанс вилетіти. Кнопка «Відновити список» повертає всіх.
         </p>
       </section>
 
@@ -323,14 +339,14 @@ onMounted(load)
       <!-- 02 Шанси -->
       <section class="block">
         <div class="chances-head">
-          <div class="eyebrow">02 — Шанси</div>
+          <div class="eyebrow">02 — {{ mode === 'elimination' ? 'Шанс вилетіти' : 'Шанси' }}</div>
           <div class="count">{{ activeItems.length }} позиц.</div>
         </div>
         <div v-for="(it, i) in activeItems" :key="it.id" class="chance-row">
           <span class="swatch" :style="{ background: FILLS[i % FILLS.length] }"></span>
           <span class="c-name">{{ it.movie.title }}</span>
           <span class="c-weight">×{{ it.weight }}</span>
-          <span class="c-pct">{{ pct(it) }}%</span>
+          <span class="c-pct">{{ pct(i) }}%</span>
         </div>
       </section>
     </aside>
@@ -342,7 +358,7 @@ onMounted(load)
         <span>{{ spinning ? 'крутиться…' : activeItems.length > 1 ? 'готово' : eliminated.length ? 'список вичерпано' : 'додайте 2+ позиції' }}</span>
       </div>
 
-      <SpinWheel ref="wheelRef" :segments="segments" :spinning="spinning" @spin="doSpin" />
+      <SpinWheel ref="wheelRef" :segments="segments" :spinning="spinning" :mode="mode" @spin="doSpin" />
 
       <div class="controls">
         <div v-if="mode === 'elimination'" class="elim-bar">

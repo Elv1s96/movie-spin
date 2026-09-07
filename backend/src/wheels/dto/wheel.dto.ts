@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -7,6 +8,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import type { SpinMode } from '../spin-weights';
 
 export class CreateWheelDto {
   @IsString()
@@ -49,9 +51,15 @@ export class UpdateItemWeightDto {
 
 // Спін: опційно обмежити вибір переможця конкретними позиціями (режим «на
 // вибування» надсилає id ще активних позицій). Порожньо/відсутньо → усі позиції.
+// mode визначає, як ваги перетворюються на шанси (див. spin-weights.ts);
+// відсутнє → 'winner'.
 export class SpinDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
   itemIds?: string[];
+
+  @IsOptional()
+  @IsIn(['winner', 'elimination'])
+  mode?: SpinMode;
 }
