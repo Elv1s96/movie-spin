@@ -8,14 +8,36 @@
  * Дефолти застосовуються при кожному читанні, тому старі сесії, записані до
  * появи опції, поводяться як «опція вимкнена».
  */
+
+/**
+ * Як гості додають фільми в колесо:
+ *
+ * - `once` — як було з самого початку: один фільм пропонує хтось один, далі
+ *   кнопка на ньому зникає. Гість анонімний або підписаний іменем (askName).
+ * - `votes` — за фільм голосують кілька людей. Особистість береться з
+ *   Discord-логіну (реєстрація в нас для цього зайва), вага позиції в колесі
+ *   дорівнює кількості голосів, знятий останній голос прибирає фільм із колеса.
+ */
+export type SessionMode = 'once' | 'votes';
+
 export interface SessionOptions {
-  /** Питати ім'я гостя перед пропозицією. */
+  /** Режим збору: одна пропозиція на фільм або голосування через Discord. */
+  mode: SessionMode;
+  /**
+   * Гість може голосувати за кілька фільмів. Вимкнено — голос один на всю
+   * сесію: клік по іншому фільму переносить його туди, як радіокнопка.
+   * Лише для режиму `votes`.
+   */
+  multiVote: boolean;
+  /** Питати ім'я гостя перед пропозицією. Лише для режиму `once`. */
   askName: boolean;
   /** Ім'я обов'язкове — без нього пропозицію не приймаємо. */
   requireName: boolean;
 }
 
 export const DEFAULT_SESSION_OPTIONS: SessionOptions = {
+  mode: 'once',
+  multiVote: true,
   askName: false,
   requireName: false,
 };
@@ -26,8 +48,14 @@ export const DEFAULT_SESSION_OPTIONS: SessionOptions = {
  */
 export function normalizeOptions(raw: unknown): SessionOptions {
   const src = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  const askName = src.askName === true;
+  const mode: SessionMode = src.mode === 'votes' ? 'votes' : 'once';
+  // У режимі голосування ім'я приходить із Discord — питати його нема потреби.
+  const askName = mode === 'once' && src.askName === true;
   return {
+    mode,
+    // Дефолт — «кілька фільмів»: так поводилось голосування до появи опції,
+    // тож сесії, запущені раніше, не змінюють поведінку на ходу.
+    multiVote: src.multiVote !== false,
     askName,
     // Вимагати ім'я, не питаючи його, немає сенсу — гість такого не пройде.
     requireName: askName && src.requireName === true,

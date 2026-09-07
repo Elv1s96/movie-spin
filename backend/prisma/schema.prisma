@@ -117,8 +117,9 @@ model SuggestionSession {
   id       String    @id @default(cuid())
   userId   String
   wheelId  String
-  // Налаштування сесії (питати ім'я гостя тощо) — одним Json-полем, а не
-  // окремими колонками: нову опцію можна додати без міграції. Форма опцій
+  // Налаштування сесії (режим голосування, питати ім'я гостя тощо) — одним
+  // Json-полем, а не окремими колонками: нову опцію можна додати без
+  // міграції. Форма опцій
   // описана типом SessionOptions у suggestions/session-options.ts, звідти ж
   // єдина нормалізація з дефолтами.
   options  Json      @default("{}")
@@ -135,17 +136,54 @@ model SuggestionSession {
 // Один запропонований гостем фільм. Живе окремо від WheelItem, бо позиції
 // колеса власник може міняти руками, а нам треба знати саме те, що прийшло
 // по посиланню — для позначки на картці й фільтра «Запропоновані».
+//
+// У режимі голосування (SessionOptions.mode = 'votes') цей же запис — «фільм
+// у бюлетені»: створюється першим голосом, а хто саме голосував, лежить у
+// votes. Коли знято останній голос, запис видаляється разом із позицією колеса.
 model Suggestion {
   id        String   @id @default(cuid())
   sessionId String
   movieId   String
-  // Ім'я гостя, якщо сесія його питала; інакше null.
+  // Ім'я гостя, якщо сесія його питала; інакше null. У режимі голосування
+  // не заповнюється — імена беруться з Discord-профілів у votes.
   guestName String?
   createdAt DateTime @default(now())
 
   session SuggestionSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   movie   Movie             @relation(fields: [movieId], references: [id], onDelete: Cascade)
+  votes   SuggestionVote[]
 
   @@unique([sessionId, movieId])
   @@index([sessionId])
+}
+
+// Гість, що увійшов через Discord. Це НЕ User: власних фільмів/коліс у нього
+// немає, а токен видається окремий (claim kind = 'guest'), тож маршрути
+// власника йому недоступні. Потрібен лише для того, щоб один фільм могли
+// підтримати кілька людей і було видно хто.
+model Guest {
+  id          String   @id @default(cuid())
+  discordId   String   @unique
+  // Ім'я для показу: global_name, а якщо його немає — username.
+  name        String
+  avatarUrl   String?
+  createdAt   DateTime @default(now())
+  lastLoginAt DateTime @default(now())
+
+  votes SuggestionVote[]
+}
+
+// Голос гостя за фільм у сесії. Унікальність (suggestion, guest) — один голос
+// на людину; кількість голосів іде вагою у WheelItem.
+model SuggestionVote {
+  id           String   @id @default(cuid())
+  suggestionId String
+  guestId      String
+  createdAt    DateTime @default(now())
+
+  suggestion Suggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  guest      Guest      @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@unique([suggestionId, guestId])
+  @@index([suggestionId])
 }

@@ -8,6 +8,7 @@ import { WheelsModule } from './wheels/wheels.module';
 import { MoviesModule } from './movies/movies.module';
 import { GenresModule } from './genres/genres.module';
 import { SuggestionsModule } from './suggestions/suggestions.module';
+import { GuestAuthModule } from './guest-auth/guest-auth.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { SuggestionsModule } from './suggestions/suggestions.module';
     MoviesModule,
     GenresModule,
     SuggestionsModule,
+    GuestAuthModule,
   ],
 })
 export class AppModule {}

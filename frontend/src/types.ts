@@ -83,15 +83,37 @@ export interface SpinHistoryEntry {
 }
 
 /**
+ * Як гості наповнюють колесо:
+ * - `once` — один фільм пропонує хтось один (анонімно або з іменем);
+ * - `votes` — за фільм голосують кілька людей, кожен під своїм
+ *   Discord-акаунтом, а вага сектора дорівнює кількості голосів.
+ */
+export type SuggestMode = 'once' | 'votes'
+
+/**
  * Налаштування сесії пропонування. Дзеркало SessionOptions з бекенду —
  * зберігається одним Json-полем, тож нова опція додається сюди й у форму
  * запуску, без міграції БД.
  */
 export interface SuggestOptions {
-  /** Питати ім'я гостя перед пропозицією. */
+  /** Режим збору: одна пропозиція на фільм чи голосування через Discord. */
+  mode: SuggestMode
+  /**
+   * Гість може голосувати за кілька фільмів (лише режим `votes`).
+   * Вимкнено — голос один на сесію: клік по іншому фільму переносить його.
+   */
+  multiVote: boolean
+  /** Питати ім'я гостя перед пропозицією (лише режим `once`). */
   askName: boolean
   /** Ім'я обов'язкове — без нього пропозицію не приймуть. */
   requireName: boolean
+}
+
+/** Гість, що увійшов через Discord: те, що видно біля його голосу. */
+export interface GuestProfile {
+  id: string
+  name: string
+  avatarUrl: string | null
 }
 
 /** Активна сесія пропонування — те, що бачить власник списку. */
@@ -102,6 +124,8 @@ export interface SuggestSession {
   options: SuggestOptions
   /** Скільки фільмів уже запропонували гості. */
   count: number
+  /** Скільки всього голосів зібрано (режим `votes`; інакше 0). */
+  voteCount: number
   createdAt: string
 }
 
@@ -109,6 +133,8 @@ export interface SuggestSession {
 export interface SuggestedEntry {
   movieId: string
   guestName: string | null
+  /** Хто проголосував; у режимі `once` завжди порожньо. */
+  voters: GuestProfile[]
 }
 
 /**
@@ -118,5 +144,7 @@ export interface SuggestedEntry {
 export interface PublicSuggest {
   wheelName: string
   options: SuggestOptions
+  /** Чи налаштований Discord-логін на сервері. */
+  discordEnabled: boolean
   suggested: SuggestedEntry[]
 }

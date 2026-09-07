@@ -51,6 +51,30 @@ nano .env
 
 Файл `.env` **не** потрапляє в git (він у `.gitignore`).
 
+### 3.1. Discord-логін гостей (необовʼязково)
+
+Потрібен лише для сесій **«голосування через Discord»** — коли за один фільм
+мають голосувати кілька людей. Без цих ключів застосунок працює як раніше,
+просто режим голосування не пропонується.
+
+1. Відкрий <https://discord.com/developers/applications> → **New Application**.
+2. У розділі **OAuth2** скопіюй **Client ID** і **Client Secret** (кнопка *Reset
+   Secret*, якщо секрет ще не показували).
+3. Там же в **Redirects** додай рівно таку адресу (свій домен, з `https://`):
+   `https://your-domain.com/api/public/guest/discord/callback`
+4. Впиши в `.env`:
+   ```
+   DISCORD_CLIENT_ID=...
+   DISCORD_CLIENT_SECRET=...
+   APP_URL=https://your-domain.com
+   ```
+   `APP_URL` — адреса сайту: з неї будується Redirect і на неї повертається
+   гість після входу. Вона має збігатися з тим, що вписано в Discord.
+5. `docker compose -f docker-compose.prod.yml up -d --build backend`.
+
+Права просимо мінімальні (scope `identify`): id, нік і аватарка. Ні пошти, ні
+серверів, ні друзів застосунок не бачить.
+
 ## 4. Запуск
 
 **На сервері з 1 ядром / 2 ГБ RAM** збирай послідовно — `up --build` будує обидва образи

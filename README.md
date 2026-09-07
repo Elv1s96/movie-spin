@@ -95,3 +95,5 @@ npm run dev                   # http://localhost:5173
 | `JWT_EXPIRES_IN` | час життя токена (напр. `7d`) |
 | `PORT` | порт бекенду (3000) |
 | `CORS_ORIGIN` | дозволений origin фронту (`http://localhost:5173`) |
+| `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | ключі Discord-застосунку для входу гостей у режимі голосування (порожні = режим вимкнений) |
+| `APP_URL` | адреса фронту для повернення після Discord (дефолт — `CORS_ORIGIN`) |

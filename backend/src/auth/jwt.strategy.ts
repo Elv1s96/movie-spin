@@ -7,6 +7,8 @@ import { PrismaService } from '../prisma/prisma.service';
 export interface JwtPayload {
   sub: string;
   email: string;
+  /** Токени гостей (Discord-логін) підписані тим самим ключем, але з kind. */
+  kind?: string;
 }
 
 export interface AuthUser {
@@ -28,6 +30,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<AuthUser> {
+    // Гість — не користувач: у нього немає ні бібліотеки, ні коліс. Такий
+    // токен сюди не пускаємо явно, не покладаючись на те, що sub не знайдеться.
+    if (payload.kind) throw new UnauthorizedException();
+
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
     });

@@ -1,12 +1,24 @@
 <script setup lang="ts">
 // Публічна сторінка чужої бібліотеки: відкривається по посиланню /shared/:token
 // без логіну. За замовчуванням лише читання — список і фільтри.
-// Якщо власник запустив сесію пропонування (suggest !== null), додається одна
-// дія: «Запропонувати» — фільм одразу падає в його колесо. Більше гість не
-// може нічого, і бекенд по цих маршрутах теж нічого іншого не дозволить.
+// Якщо власник запустив сесію пропонування (suggest !== null), додається дія
+// над фільмом, і вона залежить від режиму сесії:
+//   • `once`  — «Запропонувати»: фільм займає хтось один, анонімно або з іменем;
+//   • `votes` — «Голосувати»: за фільм може бути кілька голосів, і для цього
+//     гість входить через Discord (реєструватися в застосунку не треба).
+// Більше гість не може нічого, і бекенд по цих маршрутах теж нічого іншого
+// не дозволить.
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { http, apiError } from '../api/http'
+import {
+  captureGuestFromHash,
+  guest,
+  guestAuthHeader,
+  guestLogin,
+  guestLogout,
+  loadGuest,
+} from '../api/guest'
 import type { PublicMovie, PublicSuggest, SuggestedEntry } from '../types'
 
 const route = useRoute()
@@ -46,8 +58,8 @@ const filteredMovies = computed(() => {
     if (gs.length && !gs.every((g) => m.genres.includes(g))) return false
     if (wf === 'watched' && !m.watched) return false
     if (wf === 'unwatched' && m.watched) return false
-    if (sf === 'suggested' && !suggestedBy.value.has(m.id)) return false
-    if (sf === 'free' && suggestedBy.value.has(m.id)) return false
+    if (sf === 'suggested' && !entries.value.has(m.id)) return false
+    if (sf === 'free' && entries.value.has(m.id)) return false
     return true
   })
 })
@@ -89,18 +101,61 @@ function fmtDate(iso: string | null): string {
 }
 
 // ── Пропонування фільмів ────────────────────────────────────────────────────
-// Гість натискає «Запропонувати» — бекенд створює запис пропозиції й кладе
-// фільм у колесо власника. Скасувати пропозицію гість не може: прибрати фільм
-// з колеса вміє лише власник у себе на сторінці колеса.
+// Режим `once`: гість натискає «Запропонувати» — бекенд створює запис
+// пропозиції й кладе фільм у колесо власника. Скасувати пропозицію гість не
+// може: прибрати фільм з колеса вміє лише власник у себе на сторінці колеса.
+// Режим `votes`: див. блок «Голосування» нижче.
 
-// movieId → ім'я того, хто запропонував (null, якщо імена не питали).
-const suggestedBy = computed(() => {
-  const map = new Map<string, string | null>()
-  suggest.value?.suggested.forEach((s) => map.set(s.movieId, s.guestName))
+// Голосування вмикає власник у налаштуваннях сесії.
+const voteMode = computed(() => suggest.value?.options.mode === 'votes')
+
+// movieId → запис пропозиції (ім'я автора та/або голоси).
+const entries = computed(() => {
+  const map = new Map<string, SuggestedEntry>()
+  suggest.value?.suggested.forEach((s) => map.set(s.movieId, s))
   return map
 })
 
-const suggestingId = ref<string | null>(null)
+/** Скільки всього голосів у сесії — для рядка в банері. */
+const totalVotes = computed(
+  () => suggest.value?.suggested.reduce((n, s) => n + s.voters.length, 0) ?? 0,
+)
+
+function votesOf(movieId: string): number {
+  return entries.value.get(movieId)?.voters.length ?? 0
+}
+
+function votersOf(movieId: string) {
+  return entries.value.get(movieId)?.voters ?? []
+}
+
+/** Чи стоїть на фільмі саме мій голос — по id гостя, без окремого запиту. */
+function votedByMe(movieId: string): boolean {
+  const me = guest.value?.id
+  return !!me && votersOf(movieId).some((v) => v.id === me)
+}
+
+// Один голос на сесію (multiVote вимкнено) — клік по іншому фільму переносить
+// голос туди, тож кнопка на решті карток так і підписана.
+const singleVote = computed(() => voteMode.value && suggest.value?.options.multiVote === false)
+
+/** Фільм, на якому вже стоїть мій голос; null — я ще не голосував. */
+const myVote = computed(() => {
+  const me = guest.value?.id
+  if (!me) return null
+  return suggest.value?.suggested.find((s) => s.voters.some((v) => v.id === me))?.movieId ?? null
+})
+
+/** Підпис кнопки голосу — залежить від режиму й від того, чи я вже вибрав. */
+function voteLabel(movieId: string): string {
+  if (votedByMe(movieId)) return '✓ Мій голос'
+  if (!guest.value) return 'Увійти й голосувати'
+  if (singleVote.value && myVote.value) return '↪ Перенести голос'
+  return '♥ Голосувати'
+}
+
+// Фільм, по якому зараз іде запит (пропозиція або голос) — блокує кнопку.
+const busyId = ref<string | null>(null)
 const suggestError = ref('')
 
 // Ім'я гостя лишається в браузері, щоб не питати його на кожен фільм.
@@ -114,7 +169,7 @@ const nameDraft = ref('')
 const nameRequired = computed(() => suggest.value?.options.requireName === true)
 
 function onSuggest(m: PublicMovie) {
-  if (!suggest.value || suggestedBy.value.has(m.id) || suggestingId.value) return
+  if (!suggest.value || entries.value.has(m.id) || busyId.value) return
   if (suggest.value.options.askName && !guestName.value.trim()) {
     nameDraft.value = guestName.value
     namePrompt.value = m
@@ -147,25 +202,68 @@ watch(namePrompt, async (m) => {
 })
 
 async function sendSuggest(m: PublicMovie) {
-  suggestingId.value = m.id
+  busyId.value = m.id
   suggestError.value = ''
   try {
-    const { data } = await http.post<SuggestedEntry>(
+    const { data } = await http.post<PublicSuggest | null>(
       `/public/suggestions/${encodeURIComponent(token)}`,
       { movieId: m.id, guestName: guestName.value.trim() || undefined },
     )
-    // Той самий фільм міг паралельно запропонувати хтось інший — бекенд у цьому
-    // разі повертає наявний запис, тож просто не дублюємо його у списку.
-    if (suggest.value && !suggestedBy.value.has(data.movieId)) {
-      suggest.value.suggested.push(data)
-    }
+    if (data) suggest.value = data
   } catch (e) {
     suggestError.value = apiError(e)
     // Найімовірніша причина — власник щойно закрив пропонування; підтягуємо
     // свіжий стан, щоб кнопки зникли самі.
     load()
   } finally {
-    suggestingId.value = null
+    busyId.value = null
+  }
+}
+
+// ── Голосування (режим `votes`) ─────────────────────────────────────────────
+// За фільм голосують кілька людей, тож нам потрібно розрізняти хто є хто —
+// звідси вхід через Discord. Голос перемикається: перший голос кладе фільм у
+// колесо, знятий останній — прибирає його звідти. Вагу сектора бекенд тримає
+// рівною кількості голосів, тож улюблений фільм справді має більше шансів.
+
+// Логін не вдався (повернулись із Discord із #guest_error) — показуємо це
+// біля кнопки, а не мовчки.
+const guestError = ref('')
+
+function onLogin() {
+  guestError.value = ''
+  guestLogin(token)
+}
+
+function onLogout() {
+  guestLogout()
+}
+
+async function onVote(m: PublicMovie) {
+  if (!suggest.value || busyId.value) return
+  if (!guest.value) {
+    onLogin()
+    return
+  }
+
+  const mine = votedByMe(m.id)
+  busyId.value = m.id
+  suggestError.value = ''
+  try {
+    const url = `/public/suggestions/${encodeURIComponent(token)}/votes`
+    const { data } = mine
+      ? await http.delete<PublicSuggest | null>(`${url}/${encodeURIComponent(m.id)}`, {
+          headers: guestAuthHeader(),
+        })
+      : await http.post<PublicSuggest | null>(url, { movieId: m.id }, { headers: guestAuthHeader() })
+    if (data) suggest.value = data
+  } catch (e) {
+    suggestError.value = apiError(e)
+    // Сесію могли закрити, а токен гостя — протухнути; свіжий стан покаже, що є.
+    loadGuest()
+    load()
+  } finally {
+    busyId.value = null
   }
 }
 
@@ -178,7 +276,7 @@ function scheduleRefresh() {
   window.clearInterval(refreshTimer)
   if (!suggest.value) return
   refreshTimer = window.setInterval(() => {
-    if (document.visibilityState === 'visible' && !suggestingId.value) load()
+    if (document.visibilityState === 'visible' && !busyId.value) load()
   }, REFRESH_MS)
 }
 
@@ -231,7 +329,11 @@ onUnmounted(() => {
 
 onMounted(async () => {
   window.addEventListener('keydown', onKeydown)
-  await load()
+  // Повернення з Discord: токен приїхав у #guest=… — забираємо й чистимо адресу.
+  if (captureGuestFromHash()) {
+    guestError.value = 'Вхід через Discord не вдався. Спробуй ще раз.'
+  }
+  await Promise.all([load(), loadGuest()])
   scheduleRefresh()
 })
 </script>
@@ -259,14 +361,51 @@ onMounted(async () => {
       <!-- Банер сесії пропонування. Немає сесії — сторінка виглядає як раніше. -->
       <div v-if="suggest" class="sug-banner">
         <div>
-          <div class="sug-title">Пропонування відкрите</div>
-          <p class="sug-text">
+          <div class="sug-title">
+            {{ voteMode ? 'Голосування відкрите' : 'Пропонування відкрите' }}
+          </div>
+          <p v-if="voteMode" class="sug-text">
+            <template v-if="singleVote">
+              У тебе один голос — обери фільм, який хочеш подивитись, і він потрапить
+              у колесо <strong class="sug-wheel">«{{ suggest.wheelName }}»</strong>.
+              Передумав — натисни на іншому фільмі, голос переїде туди.
+            </template>
+            <template v-else>
+              Голосуй за фільми, які хочеш подивитись — вони потрапляють у колесо
+              <strong class="sug-wheel">«{{ suggest.wheelName }}»</strong>
+            </template>
+            Зібрано {{ totalVotes }} голосів за {{ suggest.suggested.length }} фільми.
+          </p>
+          <p v-else class="sug-text">
             Обирай фільми зі списку — вони одразу потрапляють у колесо
             <strong class="sug-wheel">«{{ suggest.wheelName }}»</strong>.
             Уже запропоновано: {{ suggest.suggested.length }}.
           </p>
+          <p v-if="guestError" class="err">{{ guestError }}</p>
         </div>
-        <span v-if="guestName" class="sug-who">Ти: {{ guestName }}</span>
+
+        <!-- Хто голосує. У режимі голосування особистість береться з Discord —
+             реєструватися в застосунку гостю не треба. -->
+        <div v-if="voteMode" class="guest-box">
+          <template v-if="guest">
+            <img v-if="guest.avatarUrl" class="guest-ava" :src="guest.avatarUrl" alt="" />
+            <span class="sug-who">{{ guest.name }}</span>
+            <button type="button" class="link-btn" @click="onLogout">Вийти</button>
+          </template>
+          <button
+            v-else-if="suggest.discordEnabled"
+            type="button"
+            class="btn btn-primary btn-sm discord-btn"
+            @click="onLogin"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path fill="currentColor" d="M20.317 4.369a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.6 12.6 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.1 13.1 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.099.246.198.373.292a.077.077 0 0 1-.006.127 12.3 12.3 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.331c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/>
+            </svg>
+            Увійти через Discord
+          </button>
+          <span v-else class="sug-who">Discord-логін не налаштований</span>
+        </div>
+        <span v-else-if="guestName" class="sug-who">Ти: {{ guestName }}</span>
       </div>
 
       <p v-if="error" class="err">{{ error }}</p>
@@ -290,11 +429,15 @@ onMounted(async () => {
           </div>
           <!-- Фільтр пропозицій живе лише під час сесії. -->
           <div v-if="suggest" class="seg-group">
-            <span class="seg-label">Пропозиції</span>
+            <span class="seg-label">{{ voteMode ? 'Голоси' : 'Пропозиції' }}</span>
             <div class="filter-watched">
               <button type="button" class="seg" :class="{ on: suggestFilter === 'all' }" @click="suggestFilter = 'all'">Усі</button>
-              <button type="button" class="seg" :class="{ on: suggestFilter === 'suggested' }" @click="suggestFilter = 'suggested'">Запропоновані</button>
-              <button type="button" class="seg" :class="{ on: suggestFilter === 'free' }" @click="suggestFilter = 'free'">Ще ні</button>
+              <button type="button" class="seg" :class="{ on: suggestFilter === 'suggested' }" @click="suggestFilter = 'suggested'">
+                {{ voteMode ? 'З голосами' : 'Запропоновані' }}
+              </button>
+              <button type="button" class="seg" :class="{ on: suggestFilter === 'free' }" @click="suggestFilter = 'free'">
+                {{ voteMode ? 'Без голосів' : 'Ще ні' }}
+              </button>
             </div>
           </div>
         </div>
@@ -338,7 +481,9 @@ onMounted(async () => {
             <span v-if="m.watched" class="seen-badge" title="Переглянуто">
               <svg viewBox="0 0 24 24" width="14" height="14"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="M20 6 9 17l-5-5"/></svg>
             </span>
-            <span v-if="suggestedBy.has(m.id)" class="sug-flag">Запропоновано</span>
+            <span v-if="entries.has(m.id)" class="sug-flag">
+              {{ voteMode ? `♥ ${votesOf(m.id)}` : 'Запропоновано' }}
+            </span>
           </div>
           <div class="card-body">
             <h3>{{ m.title }} <span v-if="m.year" class="year">{{ m.year }}</span></h3>
@@ -353,16 +498,46 @@ onMounted(async () => {
 
             <!-- Єдина дія гостя. click.stop — щоб не відкривалась модалка опису. -->
             <div v-if="suggest" class="card-actions" @click.stop>
-              <button
-                v-if="!suggestedBy.has(m.id)"
-                type="button"
-                class="btn btn-primary btn-sm sug-btn"
-                :disabled="suggestingId === m.id"
-                @click="onSuggest(m)"
-              >{{ suggestingId === m.id ? '…' : '+ Запропонувати' }}</button>
-              <span v-else class="sug-done">
-                ✓ Запропоновано{{ suggestedBy.get(m.id) ? ` · ${suggestedBy.get(m.id)}` : '' }}
-              </span>
+              <!-- Режим голосування: голос перемикається, поруч видно, хто вже за -->
+              <template v-if="voteMode">
+                <div v-if="votesOf(m.id)" class="voters">
+                  <span v-for="v in votersOf(m.id)" :key="v.id" class="voter" :title="v.name">
+                    <img v-if="v.avatarUrl" :src="v.avatarUrl" :alt="v.name" />
+                    <span v-else class="voter-ph">{{ v.name.slice(0, 1) }}</span>
+                  </span>
+                  <span class="voter-names">{{ votersOf(m.id).map((v) => v.name).join(', ') }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-sm sug-btn"
+                  :class="votedByMe(m.id) ? 'btn-ghost voted' : 'btn-primary'"
+                  :title="votedByMe(m.id) ? 'Натисни, щоб зняти свій голос' : undefined"
+                  :disabled="busyId === m.id || !suggest.discordEnabled"
+                  @click="onVote(m)"
+                >
+                  <template v-if="busyId === m.id">…</template>
+                  <!-- Свій голос — це перемикач: під курсором підпис прямо каже,
+                       що клік його зніме, а хрестик натякає на це й на тачскріні. -->
+                  <template v-else-if="votedByMe(m.id)">
+                    <span class="voted-idle">✓ Мій голос</span>
+                    <span class="voted-hover">✕ Зняти голос</span>
+                  </template>
+                  <template v-else>{{ voteLabel(m.id) }}</template>
+                </button>
+              </template>
+
+              <template v-else>
+                <button
+                  v-if="!entries.has(m.id)"
+                  type="button"
+                  class="btn btn-primary btn-sm sug-btn"
+                  :disabled="busyId === m.id"
+                  @click="onSuggest(m)"
+                >{{ busyId === m.id ? '…' : '+ Запропонувати' }}</button>
+                <span v-else class="sug-done">
+                  ✓ Запропоновано{{ entries.get(m.id)?.guestName ? ` · ${entries.get(m.id)!.guestName}` : '' }}
+                </span>
+              </template>
             </div>
           </div>
         </article>
@@ -412,15 +587,37 @@ onMounted(async () => {
 
           <div class="modal-foot">
             <template v-if="suggest">
-              <button
-                v-if="!suggestedBy.has(detail.id)"
-                class="btn btn-primary"
-                :disabled="suggestingId === detail.id"
-                @click="onSuggest(detail)"
-              >{{ suggestingId === detail.id ? '…' : '+ Запропонувати' }}</button>
-              <span v-else class="sug-done foot">
-                ✓ Запропоновано{{ suggestedBy.get(detail.id) ? ` · ${suggestedBy.get(detail.id)}` : '' }}
-              </span>
+              <template v-if="voteMode">
+                <span v-if="votesOf(detail.id)" class="sug-done foot">
+                  ♥ {{ votesOf(detail.id) }} · {{ votersOf(detail.id).map((v) => v.name).join(', ') }}
+                </span>
+                <button
+                  class="btn"
+                  :class="votedByMe(detail.id) ? 'btn-ghost voted' : 'btn-primary'"
+                  :title="votedByMe(detail.id) ? 'Натисни, щоб зняти свій голос' : undefined"
+                  :disabled="busyId === detail.id || !suggest.discordEnabled"
+                  @click="onVote(detail)"
+                >
+                  <template v-if="busyId === detail.id">…</template>
+                  <template v-else-if="votedByMe(detail.id)">
+                    <span class="voted-idle">✓ Мій голос</span>
+                    <span class="voted-hover">✕ Зняти голос</span>
+                  </template>
+                  <template v-else>{{ voteLabel(detail.id) }}</template>
+                </button>
+              </template>
+
+              <template v-else>
+                <button
+                  v-if="!entries.has(detail.id)"
+                  class="btn btn-primary"
+                  :disabled="busyId === detail.id"
+                  @click="onSuggest(detail)"
+                >{{ busyId === detail.id ? '…' : '+ Запропонувати' }}</button>
+                <span v-else class="sug-done foot">
+                  ✓ Запропоновано{{ entries.get(detail.id)?.guestName ? ` · ${entries.get(detail.id)!.guestName}` : '' }}
+                </span>
+              </template>
             </template>
             <button class="btn btn-ghost" @click="closeDetail">Закрити</button>
           </div>
@@ -646,8 +843,41 @@ onMounted(async () => {
   padding: 3px 8px; border-radius: 999px; backdrop-filter: blur(4px);
 }
 
-.card-actions { margin-top: 4px; }
+/* ── Голосування через Discord ── */
+.guest-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.guest-ava { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line-soft); }
+.discord-btn { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+
+/* Аватарки тих, хто вже проголосував: колом, з наїздом одна на одну */
+.voters { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.voter {
+  width: 22px; height: 22px; border-radius: 50%; overflow: hidden; flex: none;
+  border: 1px solid var(--line-soft); background: rgba(255, 255, 255, 0.05);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.voter img { width: 100%; height: 100%; object-fit: cover; }
+.voter-ph { font-size: 11px; font-weight: 800; color: var(--ink-muted); text-transform: uppercase; }
+.voter-names {
+  flex: 1 1 100%; min-width: 0;
+  font-size: 11px; color: var(--ink-faint); line-height: 1.3;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.card-actions { margin-top: 4px; display: flex; flex-direction: column; gap: 8px; }
 .sug-btn { width: 100%; justify-content: center; }
+
+/* Кнопка «Мій голос» має читатись як перемикач, а не як статус: хрестик видно
+   завжди (єдиний натяк для тачскріна), а під курсором підпис каже прямо. */
+.voted .voted-hover { display: none; }
+.voted .voted-idle::after { content: ' ✕'; opacity: 0.6; }
+@media (hover: hover) {
+  .voted:hover:not(:disabled) .voted-idle { display: none; }
+  .voted:hover:not(:disabled) .voted-hover { display: inline; }
+  .voted:hover:not(:disabled) {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+}
 .sug-done {
   display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
   text-transform: uppercase; color: var(--accent);

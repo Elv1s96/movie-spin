@@ -4,10 +4,12 @@ export const http = axios.create({
   baseURL: '/api',
 })
 
-// Додаємо JWT з localStorage до кожного запиту.
+// Додаємо JWT власника з localStorage до кожного запиту. Заголовок, виставлений
+// у самому виклику, не чіпаємо — так гість ходить зі своїм токеном (Discord)
+// навіть на пристрої, де в localStorage лежить чужий вхід власника.
 http.interceptors.request.use((config) => {
   const token = localStorage.getItem('spin_token')
-  if (token) {
+  if (token && !config.headers?.Authorization) {
     config.headers = config.headers ?? {}
     config.headers.Authorization = `Bearer ${token}`
   }

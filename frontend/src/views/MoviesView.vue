@@ -2,7 +2,7 @@
 import { ref, reactive, onMounted, onUnmounted, computed, watch } from 'vue'
 import { http, apiError } from '../api/http'
 import AppHeader from '../components/AppHeader.vue'
-import type { Movie, Genre, WheelSummary, ShareInfo, SuggestSession } from '../types'
+import type { Movie, Genre, WheelSummary, ShareInfo, SuggestSession, SuggestMode } from '../types'
 
 const movies = ref<Movie[]>([])
 const genres = ref<Genre[]>([])
@@ -538,7 +538,25 @@ const sessionBusy = ref(false)
 const sugWheelId = ref('')
 const sugNewWheel = ref('')
 // Опції сесії. Нову опцію додаємо сюди + чекбокс у формі + поле в SuggestOptions.
-const sugOptions = reactive({ askName: false, requireName: false })
+const sugOptions = reactive({
+  mode: 'once' as SuggestMode,
+  multiVote: true,
+  askName: false,
+  requireName: false,
+})
+
+// Режим голосування тримається на Discord-логіні гостей: якщо ключі на сервері
+// не задані, бекенд таку сесію не запустить — тож і не пропонуємо цей режим.
+const discordEnabled = ref(false)
+
+async function loadDiscordConfig() {
+  try {
+    const { data } = await http.get<{ discordEnabled: boolean }>('/public/guest/config')
+    discordEnabled.value = data.discordEnabled
+  } catch {
+    // Не критично: без відповіді просто лишається режим «одна пропозиція».
+  }
+}
 
 const sugWheelValid = computed(() =>
   sugWheelId.value ? true : !!sugNewWheel.value.trim(),
@@ -601,6 +619,17 @@ watch(
   },
 )
 
+// У режимі голосування ім'я приходить із Discord — питати його нема потреби.
+watch(
+  () => sugOptions.mode,
+  (mode) => {
+    if (mode === 'votes') {
+      sugOptions.askName = false
+      sugOptions.requireName = false
+    }
+  },
+)
+
 watch([editorOpen, detail], ([open, m]) => {
   document.body.style.overflow = open || m ? 'hidden' : ''
 })
@@ -611,6 +640,7 @@ onMounted(() => {
   loadWheels()
   loadShare()
   loadSession()
+  loadDiscordConfig()
   window.addEventListener('keydown', onKeydown)
 })
 
@@ -938,7 +968,14 @@ onUnmounted(() => {
             <div class="wm-eyebrow">Пропонування фільмів</div>
 
             <template v-if="session">
-              <p class="share-hint">
+              <p v-if="session.options.mode === 'votes'" class="share-hint">
+                Гості за посиланням входять через Discord і голосують
+                {{ session.options.multiVote ? 'за скільки завгодно фільмів' : 'за один фільм кожен' }} —
+                вони падають у колесо <strong class="sug-wheel">«{{ session.wheelName }}»</strong>,
+                а вага сектора дорівнює кількості голосів.
+                Уже набрано: {{ session.count }} фільм(ів), {{ session.voteCount }} голос(ів).
+              </p>
+              <p v-else class="share-hint">
                 Гості за посиланням пропонують фільми — вони одразу падають у колесо
                 <strong class="sug-wheel">«{{ session.wheelName }}»</strong>.
                 Уже запропоновано: {{ session.count }}.
@@ -980,18 +1017,64 @@ onUnmounted(() => {
                 @keydown.enter.prevent="startSession"
               />
 
-              <label class="sug-opt">
-                <input type="checkbox" v-model="sugOptions.askName" />
-                <span>Питати ім’я гостя</span>
+              <!-- Режим збору. «Голосування» дає кілька голосів на один фільм,
+                   а щоб їх було кому рахувати, гість входить через Discord. -->
+              <div class="sug-modes">
+                <label class="sug-mode" :class="{ on: sugOptions.mode === 'once' }">
+                  <input type="radio" value="once" v-model="sugOptions.mode" />
+                  <span>
+                    <strong>Одна пропозиція на фільм</strong>
+                    <small>Фільм займає хтось один, вхід не потрібен.</small>
+                  </span>
+                </label>
+                <label
+                  class="sug-mode"
+                  :class="{ on: sugOptions.mode === 'votes', off: !discordEnabled }"
+                >
+                  <input
+                    type="radio"
+                    value="votes"
+                    v-model="sugOptions.mode"
+                    :disabled="!discordEnabled"
+                  />
+                  <span>
+                    <strong>Голосування через Discord</strong>
+                    <small v-if="discordEnabled">
+                      За фільм голосують кілька людей; що більше голосів, то більший сектор.
+                    </small>
+                    <small v-else>
+                      Недоступно: на сервері не задані DISCORD_CLIENT_ID і DISCORD_CLIENT_SECRET.
+                    </small>
+                  </span>
+                </label>
+              </div>
+
+              <label v-if="sugOptions.mode === 'votes'" class="sug-opt">
+                <input type="checkbox" v-model="sugOptions.multiVote" />
+                <span>
+                  Голосувати за кілька фільмів
+                  <small class="sug-opt-hint">
+                    {{ sugOptions.multiVote
+                      ? 'Гість підтримує скільки завгодно фільмів.'
+                      : 'У гостя один голос: клік по іншому фільму переносить його.' }}
+                  </small>
+                </span>
               </label>
-              <label class="sug-opt" :class="{ off: !sugOptions.askName }">
-                <input
-                  type="checkbox"
-                  v-model="sugOptions.requireName"
-                  :disabled="!sugOptions.askName"
-                />
-                <span>Ім’я обов’язкове</span>
-              </label>
+
+              <template v-if="sugOptions.mode === 'once'">
+                <label class="sug-opt">
+                  <input type="checkbox" v-model="sugOptions.askName" />
+                  <span>Питати ім’я гостя</span>
+                </label>
+                <label class="sug-opt" :class="{ off: !sugOptions.askName }">
+                  <input
+                    type="checkbox"
+                    v-model="sugOptions.requireName"
+                    :disabled="!sugOptions.askName"
+                  />
+                  <span>Ім’я обов’язкове</span>
+                </label>
+              </template>
 
               <div class="wm-actions">
                 <button
@@ -1259,7 +1342,23 @@ onUnmounted(() => {
   font-size: 13px; color: var(--ink-dim); cursor: pointer;
 }
 .sug-opt input { accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer; }
+.sug-opt span { display: flex; flex-direction: column; gap: 2px; }
+.sug-opt-hint { font-size: 12px; color: var(--ink-faint); line-height: 1.4; }
 .sug-opt.off { opacity: 0.45; cursor: default; }
+
+/* Вибір режиму збору — картками, щоб різниця між ними читалась одразу */
+.sug-modes { display: flex; flex-direction: column; gap: 8px; }
+.sug-mode {
+  display: flex; align-items: flex-start; gap: 10px; cursor: pointer;
+  padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line-soft); background: rgba(255, 255, 255, 0.02);
+}
+.sug-mode.on { border-color: var(--accent); background: rgba(255, 45, 149, 0.08); }
+.sug-mode.off { opacity: 0.5; cursor: default; }
+.sug-mode input { accent-color: var(--accent); width: 16px; height: 16px; margin-top: 2px; cursor: pointer; }
+.sug-mode span { display: flex; flex-direction: column; gap: 3px; }
+.sug-mode strong { font-size: 13px; color: var(--ink); font-weight: 700; }
+.sug-mode small { font-size: 12px; color: var(--ink-faint); line-height: 1.4; }
 .sug-block .wm-actions .btn { text-decoration: none; }
 
 .manage { text-decoration: none; display: inline-flex; align-items: center; white-space: nowrap; }

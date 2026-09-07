@@ -4,7 +4,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { GuestAuthService, GuestProfile } from '../guest-auth/guest-auth.service';
 import { StartSessionDto, SuggestDto } from './dto/suggestion.dto';
 import { normalizeOptions, SessionOptions } from './session-options';
 
@@ -16,7 +18,25 @@ export interface SessionInfo {
   options: SessionOptions;
   /** Скільки фільмів уже запропонували гості. */
   count: number;
+  /** Скільки всього голосів зібрано (режим 'votes'; інакше 0). */
+  voteCount: number;
   createdAt: Date;
+}
+
+/** Гість, показаний біля голосу: аватарка + нік із Discord. */
+export interface GuestBadge {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
+/** Один фільм, уже доданий гостями в колесо сесії. */
+export interface SuggestedEntry {
+  movieId: string;
+  /** Ім'я гостя в режимі 'once' (якщо питали); у режимі 'votes' — null. */
+  guestName: string | null;
+  /** Хто проголосував; у режимі 'once' завжди порожньо. */
+  voters: GuestBadge[];
 }
 
 // Блок пропонування у відповіді публічного посилання. null → сесії немає,
@@ -24,12 +44,40 @@ export interface SessionInfo {
 export interface PublicSuggestState {
   wheelName: string;
   options: SessionOptions;
-  suggested: { movieId: string; guestName: string | null }[];
+  /** Чи налаштований Discord-логін на сервері — без нього немає кнопки входу. */
+  discordEnabled: boolean;
+  suggested: SuggestedEntry[];
+}
+
+// Підвантаження голосів разом із пропозицією — однаково і для читання, і для
+// відповіді на голос, щоб фронт завжди отримував ту саму форму запису.
+const VOTES_INCLUDE = {
+  votes: {
+    orderBy: { createdAt: 'asc' },
+    select: { guest: { select: { id: true, name: true, avatarUrl: true } } },
+  },
+} satisfies Prisma.SuggestionInclude;
+
+type SuggestionWithVotes = {
+  movieId: string;
+  guestName: string | null;
+  votes: { guest: GuestBadge }[];
+};
+
+function toEntry(s: SuggestionWithVotes): SuggestedEntry {
+  return {
+    movieId: s.movieId,
+    guestName: s.guestName,
+    voters: s.votes.map((v) => v.guest),
+  };
 }
 
 @Injectable()
 export class SuggestionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly guests: GuestAuthService,
+  ) {}
 
   // ── Бік власника ──────────────────────────────────────────────────────────
 
@@ -44,12 +92,22 @@ export class SuggestionsService {
       },
     });
     if (!session) return null;
+
+    const options = normalizeOptions(session.options);
+    const voteCount =
+      options.mode === 'votes'
+        ? await this.prisma.suggestionVote.count({
+            where: { suggestion: { sessionId: session.id } },
+          })
+        : 0;
+
     return {
       id: session.id,
       wheelId: session.wheelId,
       wheelName: session.wheel.name,
-      options: normalizeOptions(session.options),
+      options,
       count: session._count.suggestions,
+      voteCount,
       createdAt: session.createdAt,
     };
   }
@@ -69,6 +127,15 @@ export class SuggestionsService {
       throw new BadRequestException('Спочатку створи публічне посилання');
     }
 
+    const options = normalizeOptions(dto.options);
+    // Режим голосування тримається на Discord-логіні: без ключів гість не
+    // зможе назватися, тож і сесію таку запускати нема сенсу.
+    if (options.mode === 'votes' && !this.guests.enabled) {
+      throw new BadRequestException(
+        'Discord-логін не налаштований на сервері — режим голосування недоступний',
+      );
+    }
+
     let wheelId = dto.wheelId;
     if (wheelId) {
       const wheel = await this.prisma.wheel.findUnique({ where: { id: wheelId } });
@@ -86,11 +153,7 @@ export class SuggestionsService {
     await this.closeAll(userId);
 
     const session = await this.prisma.suggestionSession.create({
-      data: {
-        userId,
-        wheelId,
-        options: { ...normalizeOptions(dto.options) },
-      },
+      data: { userId, wheelId, options: { ...options } },
       include: {
         wheel: { select: { name: true } },
         _count: { select: { suggestions: true } },
@@ -103,6 +166,7 @@ export class SuggestionsService {
       wheelName: session.wheel.name,
       options: normalizeOptions(session.options),
       count: session._count.suggestions,
+      voteCount: 0,
       createdAt: session.createdAt,
     };
   }
@@ -134,7 +198,7 @@ export class SuggestionsService {
         wheel: { select: { name: true } },
         suggestions: {
           orderBy: { createdAt: 'asc' },
-          select: { movieId: true, guestName: true },
+          select: { movieId: true, guestName: true, ...VOTES_INCLUDE },
         },
       },
     });
@@ -142,16 +206,149 @@ export class SuggestionsService {
     return {
       wheelName: session.wheel.name,
       options: normalizeOptions(session.options),
-      suggested: session.suggestions,
+      discordEnabled: this.guests.enabled,
+      suggested: session.suggestions.map(toEntry),
     };
   }
 
   /**
-   * Пропозиція від гостя: створює запис Suggestion і одразу кладе фільм у
-   * колесо сесії. Ідемпотентно — якщо фільм уже запропонували (наприклад,
-   * двоє натиснули одночасно), просто повертаємо наявний запис.
+   * Пропозиція від гостя (режим 'once'): створює запис Suggestion і одразу
+   * кладе фільм у колесо сесії. Ідемпотентно — якщо фільм уже запропонували
+   * (наприклад, двоє натиснули одночасно), нічого не міняємо.
+   *
+   * Повертає, як і голосування, свіжий стан сесії цілком: так сторінка гостя
+   * бачить і чужі дії, що сталися між її оновленнями.
    */
-  async suggest(token: string, dto: SuggestDto) {
+  async suggest(token: string, dto: SuggestDto): Promise<PublicSuggestState | null> {
+    const { session, options } = await this.openSession(token);
+    if (options.mode !== 'once') {
+      throw new BadRequestException('У цій сесії фільми додають голосуванням');
+    }
+
+    const guestName = options.askName ? dto.guestName?.trim() || null : null;
+    if (options.requireName && !guestName) {
+      throw new BadRequestException('Вкажи своє ім’я');
+    }
+
+    const movie = await this.findLibraryMovie(session.userId, dto.movieId);
+
+    const existing = await this.prisma.suggestion.findUnique({
+      where: { sessionId_movieId: { sessionId: session.id, movieId: movie.id } },
+      select: { id: true },
+    });
+
+    if (!existing) {
+      await this.prisma.$transaction([
+        this.prisma.suggestion.create({
+          data: { sessionId: session.id, movieId: movie.id, guestName },
+        }),
+        this.prisma.wheelItem.upsert({
+          where: { wheelId_movieId: { wheelId: session.wheelId, movieId: movie.id } },
+          create: { wheelId: session.wheelId, movieId: movie.id },
+          update: {},
+        }),
+        this.prisma.wheel.update({
+          where: { id: session.wheelId },
+          data: { updatedAt: new Date() },
+        }),
+      ]);
+    }
+
+    return this.publicState(session.userId);
+  }
+
+  /**
+   * Голос гостя за фільм (режим 'votes'). Перший голос заводить пропозицію і
+   * кладе фільм у колесо, кожен наступний лише збільшує вагу сектора —
+   * вага позиції дорівнює кількості голосів.
+   *
+   * Якщо опція multiVote вимкнена, голос у гостя один на всю сесію: клік по
+   * іншому фільму переносить його туди, як радіокнопка.
+   */
+  async vote(
+    token: string,
+    guest: GuestProfile,
+    movieId: string,
+  ): Promise<PublicSuggestState | null> {
+    const { session, options } = await this.openSession(token, 'votes');
+    const movie = await this.findLibraryMovie(session.userId, movieId);
+
+    const suggestion = await this.ensureSuggestion(session.id, movie.id);
+
+    if (!options.multiVote) {
+      await this.dropOtherVotes(session.id, session.wheelId, guest.id, suggestion.id);
+    }
+
+    try {
+      await this.prisma.suggestionVote.create({
+        data: { suggestionId: suggestion.id, guestId: guest.id },
+      });
+    } catch (e) {
+      // Подвійний клік або друга вкладка — голос уже стоїть, це не помилка.
+      if (!isUniqueViolation(e)) throw e;
+    }
+
+    await this.syncWheel(session.wheelId, suggestion.id, movie.id);
+    return this.publicState(session.userId);
+  }
+
+  /**
+   * Зняття свого голосу. Коли знято останній, фільм зникає з колеса разом із
+   * пропозицією — інакше в колесі лишалися б сектори, за які ніхто не голосує.
+   */
+  async unvote(
+    token: string,
+    guest: GuestProfile,
+    movieId: string,
+  ): Promise<PublicSuggestState | null> {
+    const { session } = await this.openSession(token, 'votes');
+
+    const suggestion = await this.prisma.suggestion.findUnique({
+      where: { sessionId_movieId: { sessionId: session.id, movieId } },
+      select: { id: true },
+    });
+    if (!suggestion) throw new NotFoundException('За цей фільм ще ніхто не голосував');
+
+    await this.prisma.suggestionVote.deleteMany({
+      where: { suggestionId: suggestion.id, guestId: guest.id },
+    });
+
+    await this.syncWheel(session.wheelId, suggestion.id, movieId);
+    return this.publicState(session.userId);
+  }
+
+  /**
+   * Знімає голоси гостя з усіх інших фільмів сесії — режим «один фільм на
+   * гостя». Фільм, що лишився без голосів, при цьому покидає колесо.
+   */
+  private async dropOtherVotes(
+    sessionId: string,
+    wheelId: string,
+    guestId: string,
+    keepSuggestionId: string,
+  ) {
+    const previous = await this.prisma.suggestion.findMany({
+      where: {
+        sessionId,
+        id: { not: keepSuggestionId },
+        votes: { some: { guestId } },
+      },
+      select: { id: true, movieId: true },
+    });
+    if (!previous.length) return;
+
+    await this.prisma.suggestionVote.deleteMany({
+      where: { guestId, suggestionId: { in: previous.map((p) => p.id) } },
+    });
+    for (const p of previous) {
+      await this.syncWheel(wheelId, p.id, p.movieId);
+    }
+  }
+
+  // ── Внутрішнє ─────────────────────────────────────────────────────────────
+
+  /** Токен посилання → активна сесія власника (+ перевірка режиму). */
+  private async openSession(token: string, expected?: SessionOptions['mode']) {
     if (!token) throw new NotFoundException('Посилання недійсне');
     const owner = await this.prisma.user.findUnique({
       where: { shareToken: token },
@@ -166,43 +363,78 @@ export class SuggestionsService {
     if (!session) throw new BadRequestException('Пропонування вже закрите');
 
     const options = normalizeOptions(session.options);
-    const guestName = options.askName ? dto.guestName?.trim() || null : null;
-    if (options.requireName && !guestName) {
-      throw new BadRequestException('Вкажи своє ім’я');
+    if (expected && options.mode !== expected) {
+      throw new BadRequestException('У цій сесії голосування не увімкнене');
     }
+    return { session, options };
+  }
 
-    // Пропонувати можна лише фільми з бібліотеки власника — своїх слів гість
-    // не додає, тож isCustom-записи сюди не пускаємо.
+  /**
+   * Пропонувати й голосувати можна лише за фільми з бібліотеки власника —
+   * своїх слів гість не додає, тож isCustom-записи сюди не пускаємо.
+   */
+  private async findLibraryMovie(ownerId: string, movieId: string) {
     const movie = await this.prisma.movie.findUnique({
-      where: { id: dto.movieId },
+      where: { id: movieId },
       select: { id: true, userId: true, isCustom: true },
     });
-    if (!movie || movie.userId !== owner.id || movie.isCustom) {
+    if (!movie || movie.userId !== ownerId || movie.isCustom) {
       throw new NotFoundException('Фільм не знайдено');
     }
+    return movie;
+  }
 
+  /** Пропозиція для фільму в сесії: наявна або щойно створена. */
+  private async ensureSuggestion(sessionId: string, movieId: string) {
     const existing = await this.prisma.suggestion.findUnique({
-      where: { sessionId_movieId: { sessionId: session.id, movieId: movie.id } },
-      select: { movieId: true, guestName: true },
+      where: { sessionId_movieId: { sessionId, movieId } },
+      select: { id: true },
     });
     if (existing) return existing;
-
-    const [suggestion] = await this.prisma.$transaction([
-      this.prisma.suggestion.create({
-        data: { sessionId: session.id, movieId: movie.id, guestName },
-        select: { movieId: true, guestName: true },
-      }),
-      this.prisma.wheelItem.upsert({
-        where: { wheelId_movieId: { wheelId: session.wheelId, movieId: movie.id } },
-        create: { wheelId: session.wheelId, movieId: movie.id },
-        update: {},
-      }),
-      this.prisma.wheel.update({
-        where: { id: session.wheelId },
-        data: { updatedAt: new Date() },
-      }),
-    ]);
-
-    return suggestion;
+    try {
+      return await this.prisma.suggestion.create({
+        data: { sessionId, movieId },
+        select: { id: true },
+      });
+    } catch (e) {
+      // Двоє проголосували одночасно — переможець гонки вже створив запис.
+      if (!isUniqueViolation(e)) throw e;
+      return this.prisma.suggestion.findUniqueOrThrow({
+        where: { sessionId_movieId: { sessionId, movieId } },
+        select: { id: true },
+      });
+    }
   }
+
+  /**
+   * Приводить колесо у відповідність до кількості голосів: вага сектора = голоси,
+   * нуль голосів = фільма в колесі немає (разом із самою пропозицією).
+   */
+  private async syncWheel(wheelId: string, suggestionId: string, movieId: string): Promise<void> {
+    const votes = await this.prisma.suggestionVote.count({ where: { suggestionId } });
+
+    if (votes === 0) {
+      // Прибираємо разом: і пропозицію, і сектор у колесі.
+      await this.prisma.$transaction([
+        this.prisma.suggestion.deleteMany({ where: { id: suggestionId } }),
+        this.prisma.wheelItem.deleteMany({ where: { wheelId, movieId } }),
+        this.prisma.wheel.update({ where: { id: wheelId }, data: { updatedAt: new Date() } }),
+      ]);
+      return;
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.wheelItem.upsert({
+        where: { wheelId_movieId: { wheelId, movieId } },
+        create: { wheelId, movieId, weight: votes },
+        update: { weight: votes },
+      }),
+      this.prisma.wheel.update({ where: { id: wheelId }, data: { updatedAt: new Date() } }),
+    ]);
+  }
+}
+
+/** Порушення унікального індексу — звична гонка двох одночасних кліків. */
+function isUniqueViolation(e: unknown): boolean {
+  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 }
