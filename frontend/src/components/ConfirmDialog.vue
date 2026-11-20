@@ -37,10 +37,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         class="confirm-overlay"
         role="dialog"
         aria-modal="true"
+        aria-labelledby="confirm-title"
         @click.self="settleConfirm(false)"
       >
         <div class="confirm-modal">
-          <div class="confirm-title">{{ pendingConfirm.title }}</div>
+          <div id="confirm-title" class="confirm-title">{{ pendingConfirm.title }}</div>
           <p v-if="pendingConfirm.text" class="confirm-text">{{ pendingConfirm.text }}</p>
           <div class="confirm-actions">
             <button class="btn btn-ghost" @click="settleConfirm(false)">

@@ -1,11 +1,17 @@
 <script setup lang="ts">
 // Спільний верхній бар для всіх сторінок із навігацією.
 // Активний пункт підсвічує сам vue-router через .router-link-active.
-import { useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
+
+// /bingo і /bingo/:token — різні маршрути, тож router-link-active сам не
+// підсвітить пункт на сторінці дошки. Вмикаємо його за шляхом.
+const inBingo = computed(() => route.path === '/bingo' || route.path.startsWith('/bingo/'))
 
 function logout() {
   auth.logout()
@@ -20,6 +26,11 @@ function logout() {
       <router-link :to="{ name: 'wheels' }">Колеса</router-link>
       <router-link :to="{ name: 'movies' }">Мої фільми</router-link>
       <router-link :to="{ name: 'genres' }">Жанри</router-link>
+      <router-link
+        :to="{ name: 'bingo' }"
+        :class="{ 'router-link-active': inBingo }"
+        :aria-current="inBingo ? 'page' : undefined"
+      >Бінго</router-link>
     </nav>
     <div class="right">
       <span class="who">{{ auth.user?.email }}</span>
@@ -46,6 +57,7 @@ function logout() {
 .brand span { color: var(--accent); text-shadow: 0 0 10px rgba(255, 45, 149, 0.7); }
 .nav { display: flex; gap: 26px; }
 .nav a {
+  white-space: nowrap;
   text-decoration: none; color: var(--ink-muted);
   font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.16em;
   padding-bottom: 4px; border-bottom: 2px solid transparent;
@@ -61,7 +73,8 @@ function logout() {
 
 @media (max-width: 720px) {
   .topbar { gap: 18px; padding: 14px 18px; flex-wrap: wrap; }
-  .nav { gap: 16px; order: 3; width: 100%; }
+  .nav { gap: 16px; order: 3; width: 100%; overflow-x: auto; padding-top: 2px; }
+  .brand { font-size: 16px; }
   .who { display: none; }
 }
 </style>

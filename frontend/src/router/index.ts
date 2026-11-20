@@ -33,6 +33,20 @@ const router = createRouter({
       component: () => import('../views/SharedMoviesView.vue'),
       meta: { public: true },
     },
+    // Бінго без реєстрації: створення дошки й сама дошка за посиланням.
+    // Табличка й закреслення кожного відвідувача живуть у його localStorage.
+    {
+      path: '/bingo',
+      name: 'bingo',
+      component: () => import('../views/BingoCreateView.vue'),
+      meta: { public: true },
+    },
+    {
+      path: '/bingo/:token',
+      name: 'bingo-board',
+      component: () => import('../views/BingoBoardView.vue'),
+      meta: { public: true },
+    },
     {
       path: '/wheels/:id',
       name: 'wheel',

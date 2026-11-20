@@ -187,3 +187,46 @@ model SuggestionVote {
   @@unique([suggestionId, guestId])
   @@index([suggestionId])
 }
+
+// Публічна дошка Бінго без реєстрації: хто має посилання /bingo/:token, той
+// може читати її, міняти розмір і набір варіантів. До User навмисно не
+// прив'язана. Сама табличка й закреслення живуть у localStorage кожного
+// відвідувача — сервер зберігає лише спільний набір варіантів.
+model BingoBoard {
+  id         String   @id @default(cuid())
+  // Короткий випадковий токен для посилання (генерується в BingoService).
+  token      String   @unique
+  title      String
+  // 3 | 4 | 5 — перевіряється в DTO; у базі звичайний Int.
+  size       Int      @default(5)
+  // Вільний центр має сенс лише для непарного size; для 4×4 сервер завжди
+  // зберігає false.
+  freeCenter Boolean  @default(false)
+  // 'personal' — у кожного своя табличка в localStorage; 'shared' — одна
+  // табличка на всіх, лежить у sharedCard, закреслювати може кожен.
+  // Рядок, а не enum: значення перевіряє DTO, а новий режим не потребує
+  // міграції типу.
+  mode       String   @default("personal")
+  // Спільна табличка режиму 'shared': { id, size, freeCenter, cells, marked }.
+  // Одним Json, бо читається й пишеться завжди цілком і під блокуванням рядка
+  // дошки. id міняється при кожному формуванні — закреслення, надіслане для
+  // старої таблички, сервер відхиляє.
+  sharedCard Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  items BingoItem[]
+}
+
+// Варіант на дошці Бінго. Дублікати (без урахування регістру й зайвих
+// пробілів) відсікає сервіс під блокуванням рядка дошки.
+model BingoItem {
+  id        String   @id @default(cuid())
+  boardId   String
+  text      String
+  createdAt DateTime @default(now())
+
+  board BingoBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
+
+  @@index([boardId])
+}
