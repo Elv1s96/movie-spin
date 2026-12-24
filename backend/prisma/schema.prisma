@@ -20,6 +20,8 @@ model User {
   movies Movie[]
   genres Genre[]
   suggestionSessions SuggestionSession[]
+  subtitlePresets SubtitlePreset[]
+  subtitleJobs SubtitleJob[]
 }
 
 // Каталог жанрів користувача — джерело для вибору чипсами у формі фільму.
@@ -229,4 +231,54 @@ model BingoItem {
   board BingoBoard @relation(fields: [boardId], references: [id], onDelete: Cascade)
 
   @@index([boardId])
+}
+
+// Пресет промпту для перекладу субтитрів: один на серіал/фільм. Сам переклад
+// ніде не зберігається — файл розбирає браузер, а бекенд лише ходить у Gemini.
+model SubtitlePreset {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  prompt    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Фонове завдання перекладу одного файлу субтитрів. Виконує його черга на
+// бекенді (SubtitleJobsService), тож сторінку можна закрити: прогрес лежить
+// тут і переживає перезапуск сервера.
+model SubtitleJob {
+  id         String    @id @default(cuid())
+  userId     String
+  fileName   String
+  presetName String?
+  // Знімок промпту на момент запуску — пізніші правки пресета його не чіпають.
+  prompt     String
+  // queued | running | waiting | done | failed | cancelled
+  status     String    @default("queued")
+  total      Int
+  done       Int       @default(0)
+  // Розібраний файл: { kind, cues: [{ head, text }], plainLines?, plainIndex? }.
+  payload      Json
+  // Переклад за номером репліки: { "0": "…", "1": "…" }.
+  translations Json    @default("{}")
+  // Номери реплік, які модель так і не переклала (лишились оригіналом).
+  failedIds    Json    @default("[]")
+  // Пояснення для людини: чому чекаємо або чому впало.
+  message    String?
+  // Коли продовжимо після ліміту; waitKind: minute | day | network.
+  waitUntil  DateTime?
+  waitKind   String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  finishedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
 }

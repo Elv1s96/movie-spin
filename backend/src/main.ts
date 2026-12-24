@@ -19,6 +19,9 @@ async function bootstrap() {
     config.get<string>('TRUST_PROXY', 'loopback, linklocal, uniquelocal'),
   );
 
+  // Розібраний файл субтитрів (тисячі реплік) не влазить у типові 100 КБ.
+  app.useBodyParser('json', { limit: '5mb' });
+
   app.setGlobalPrefix('api');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.enableCors({

@@ -34,6 +34,10 @@ services:
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
       APP_URL: ${APP_URL:-}
+      # Переклад субтитрів через Gemini; порожній ключ = переклад вимкнений.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      SUBTITLES_ALLOWED_EMAILS: ${SUBTITLES_ALLOWED_EMAILS:-}
       # Яким проксі вірити в X-Forwarded-For (для лімітів частоти Бінго).
       # Дефолт підходить для Caddy → nginx(web) → backend; див. backend/src/main.ts.
       TRUST_PROXY: ${TRUST_PROXY:-loopback, linklocal, uniquelocal}

@@ -47,6 +47,12 @@ const router = createRouter({
       component: () => import('../views/BingoBoardView.vue'),
       meta: { public: true },
     },
+    // Переклад субтитрів через Gemini — лише для тих, хто ввійшов (ключ платний).
+    {
+      path: '/subtitles',
+      name: 'subtitles',
+      component: () => import('../views/SubtitlesView.vue'),
+    },
     {
       path: '/wheels/:id',
       name: 'wheel',

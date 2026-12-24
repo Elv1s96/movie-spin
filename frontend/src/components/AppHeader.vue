@@ -31,6 +31,7 @@ function logout() {
         :class="{ 'router-link-active': inBingo }"
         :aria-current="inBingo ? 'page' : undefined"
       >Бінго</router-link>
+      <router-link :to="{ name: 'subtitles' }">Субтитри</router-link>
     </nav>
     <div class="right">
       <span class="who">{{ auth.user?.email }}</span>

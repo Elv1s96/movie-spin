@@ -10,6 +10,7 @@ import { GenresModule } from './genres/genres.module';
 import { SuggestionsModule } from './suggestions/suggestions.module';
 import { GuestAuthModule } from './guest-auth/guest-auth.module';
 import { BingoModule } from './bingo/bingo.module';
+import { SubtitlesModule } from './subtitles/subtitles.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { BingoModule } from './bingo/bingo.module';
     SuggestionsModule,
     GuestAuthModule,
     BingoModule,
+    SubtitlesModule,
   ],
 })
 export class AppModule {}
