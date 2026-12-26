@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-argument */
 import { BadGatewayException, ForbiddenException } from '@nestjs/common';
 import { CardsAutofillService } from './cards-autofill.service';
-import { pickDefinitions } from './dictionary.service';
+import { pickDefinitions, pickTranscription } from './dictionary.service';
 import {
   GeminiRateLimitError,
   GeminiService,
@@ -104,6 +104,7 @@ describe('CardsAutofillService', () => {
       definitions: jest.fn((_w: string, count: number) =>
         Promise.resolve(['dict one', 'dict two'].slice(0, count)),
       ),
+      transcription: jest.fn().mockResolvedValue('/rʌn/'),
     };
     const service = new CardsAutofillService(
       gemini as unknown as GeminiService,
@@ -455,5 +456,32 @@ describe('CardsService.importMany', () => {
       'список слів',
     );
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('транскрипція', () => {
+  it('pickTranscription бере першу непорожню', () => {
+    expect(
+      pickTranscription([
+        { phonetics: [{ text: '' }, {}] },
+        { phonetic: ' /rʌn/ ', phonetics: [{ text: '/other/' }] },
+      ]),
+    ).toBe('/rʌn/');
+    expect(pickTranscription([{}])).toBeNull();
+  });
+
+  it('normalizeCard зберігає транскрипцію, порожню зводить до null', () => {
+    expect(
+      normalizeCard({ word: 'run', transcription: ' /rʌn/ ' }).transcription,
+    ).toBe('/rʌn/');
+    expect(
+      normalizeCard({ word: 'run', transcription: ' ' }).transcription,
+    ).toBeNull();
+    expect(normalizeCard({ word: 'run' }).transcription).toBeNull();
+  });
+
+  it('імпорт бере транскрипцію з файлу', () => {
+    const [c] = parseImport([{ word: 'run', transcription: '/rʌn/' }])!.cards;
+    expect(c.transcription).toBe('/rʌn/');
   });
 });

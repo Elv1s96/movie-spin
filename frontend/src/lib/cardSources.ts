@@ -36,3 +36,23 @@ export function loadSources(raw: string | null): Sources {
 /** Один на застосунок: обидві форми бачать той самий вибір. */
 export const sources = reactive<Sources>(loadSources(localStorage.getItem(SOURCES_KEY)))
 watch(sources, (v) => localStorage.setItem(SOURCES_KEY, JSON.stringify(v)), { deep: true })
+
+/** Які необов'язкові поля форми нового слова тримати відкритими. */
+export interface FormFields {
+  transcription: boolean
+  tags: boolean
+}
+
+export const FORM_FIELDS_KEY = 'spin_cards_form'
+
+export function loadFormFields(raw: string | null): FormFields {
+  try {
+    const saved = JSON.parse(raw ?? '{}') as Partial<FormFields>
+    return { transcription: saved.transcription === true, tags: saved.tags === true }
+  } catch {
+    return { transcription: false, tags: false }
+  }
+}
+
+export const formFields = reactive<FormFields>(loadFormFields(localStorage.getItem(FORM_FIELDS_KEY)))
+watch(formFields, (v) => localStorage.setItem(FORM_FIELDS_KEY, JSON.stringify(v)))

@@ -363,6 +363,7 @@ onMounted(load)
                       <CardReel :level="c.box" />
                       <span class="w-id">
                         <span class="w-word">{{ c.word }}</span>
+                        <span v-if="c.transcription" class="w-ipa">{{ c.transcription }}</span>
                         <span v-if="c.tags.length" class="w-tags"><span v-for="t in c.tags" :key="t" class="tag">{{ t }}</span></span>
                       </span>
                       <span class="w-brief">
@@ -483,6 +484,7 @@ kbd {
 }
 .w-sum:focus-visible { outline-offset: -4px; }
 .w-id { display: flex; flex-direction: column; gap: 6px; min-width: 0; align-items: flex-start; }
+.w-ipa { margin-top: -3px; font: 500 13px/1.3 'Noto Sans', 'Segoe UI', system-ui, sans-serif; color: var(--ink-muted); overflow-wrap: anywhere; }
 .w-word { font-size: 18px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; transition: color 0.18s; }
 .w-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .w-brief { display: flex; flex-direction: column; gap: 4px; min-width: 0; }

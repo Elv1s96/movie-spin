@@ -7,7 +7,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import axios from 'axios'
 import { http, apiError } from '../api/http'
 import type { Card } from '../lib/cards'
-import { sources, type Source, type SourceField } from '../lib/cardSources'
+import { formFields, sources, type Source, type SourceField } from '../lib/cardSources'
 
 const MAX_MEANINGS = 8
 const MAX_TAGS = 10
@@ -23,6 +23,7 @@ interface DraftMeaning {
 }
 interface AutofillResponse {
   meanings: { definition: string | null; translation: string | null; definitionTranslation: string | null }[]
+  transcription: string | null
   model: string | null
   warning?: string
 }
@@ -47,6 +48,10 @@ let nextKey = 0
 const blank = (): DraftMeaning => ({ key: nextKey++, translation: '', definition: '', definitionTranslation: '', src: {} })
 
 const word = ref('')
+const transcription = ref('')
+const showTranscription = ref(false)
+/** Транскрипція прийшла зі словника й ще не правлена руками. */
+const transcriptionFilled = ref(false)
 const tags = ref<string[]>([])
 const meanings = ref<DraftMeaning[]>([])
 const tagDraft = ref('')
@@ -61,6 +66,7 @@ const duplicate = ref(false)
 
 const wordInput = ref<HTMLInputElement | null>(null)
 const tagInput = ref<HTMLInputElement | null>(null)
+const transcriptionInput = ref<HTMLInputElement | null>(null)
 
 /** Вміст форми без службових полів — для запитів і порівняння «чи є зміни». */
 const plainMeanings = () =>
@@ -72,6 +78,7 @@ const plainMeanings = () =>
 const snapshot = () =>
   JSON.stringify({
     word: word.value.trim(),
+    transcription: transcription.value.trim(),
     tags: tags.value,
     meanings: plainMeanings().filter((m) => m.translation.trim() || m.definition.trim() || m.definitionTranslation.trim()),
   })
@@ -79,6 +86,10 @@ let initial = ''
 
 function fill(card: Card | null | undefined) {
   word.value = card?.word ?? ''
+  transcription.value = card?.transcription ?? ''
+  // Нове слово: поле відкрите, якщо його так лишили минулого разу.
+  showTranscription.value = !!transcription.value || (!card && formFields.transcription)
+  transcriptionFilled.value = false
   tags.value = card ? [...card.tags] : []
   meanings.value = (card?.meanings ?? []).map((m) => ({
     ...blank(),
@@ -86,7 +97,7 @@ function fill(card: Card | null | undefined) {
     definition: m.definition ?? '',
     definitionTranslation: m.definitionTranslation ?? '',
   }))
-  showTags.value = tags.value.length > 0
+  showTags.value = tags.value.length > 0 || (!card && formFields.tags)
   tagDraft.value = ''
   formError.value = ''
   fillNote.value = ''
@@ -99,7 +110,7 @@ fill(props.card)
 const dirty = computed(() =>
   editing.value
     ? snapshot() !== initial || !!tagDraft.value.trim()
-    : !!word.value || !!tagDraft.value || tags.value.length > 0 || meanings.value.length > 0 || showTags.value,
+    : !!word.value || !!tagDraft.value || tags.value.length > 0 || meanings.value.length > 0 || !!transcription.value,
 )
 
 watch(word, () => {
@@ -172,6 +183,7 @@ async function autofill() {
   try {
     const { data } = await http.post<AutofillResponse>('/cards/autofill', {
       word: word.value.trim(),
+      transcription: transcription.value.trim() || undefined,
       meanings: plainMeanings(),
       sources: asked,
       count: sources.count,
@@ -197,6 +209,11 @@ async function autofill() {
         src,
       }
     })
+    if (data.transcription && !transcription.value.trim()) {
+      transcription.value = data.transcription
+      showTranscription.value = true
+      transcriptionFilled.value = true
+    }
     if (data.warning) formError.value = data.warning
     else fillNote.value = 'Заповнено. Перечитай і поправ, якщо треба.'
   } catch (e) {
@@ -235,8 +252,28 @@ function onTagKeydown(e: KeyboardEvent) {
     tags.value.pop()
   }
 }
+async function openTranscription() {
+  showTranscription.value = true
+  if (!editing.value) formFields.transcription = true
+  await nextTick()
+  transcriptionInput.value?.focus()
+}
+/** Сховати поле у формі нового слова — і більше не відкривати його саме. */
+function closeTranscription() {
+  transcription.value = ''
+  transcriptionFilled.value = false
+  showTranscription.value = false
+  formFields.transcription = false
+}
+function closeTags() {
+  tags.value = []
+  tagDraft.value = ''
+  showTags.value = false
+  formFields.tags = false
+}
 async function openTags() {
   showTags.value = true
+  if (!editing.value) formFields.tags = true
   await nextTick()
   tagInput.value?.focus()
 }
@@ -262,7 +299,12 @@ async function submit() {
   saving.value = true
   formError.value = ''
   try {
-    const body = { word: word.value.trim(), tags: tags.value, meanings: plainMeanings() }
+    const body = {
+      word: word.value.trim(),
+      transcription: transcription.value.trim(),
+      tags: tags.value,
+      meanings: plainMeanings(),
+    }
     const { data } = props.card
       ? await http.patch<Card>(`/cards/${props.card.id}`, body)
       : await http.post<Card>('/cards', body)
@@ -311,6 +353,15 @@ defineExpose({ submit, reset, focusWord, dirty, canSave, saving, filling })
         {{ filling ? 'Заповнюю…' : 'Заповнити' }}
       </button>
     </div>
+
+    <label v-if="showTranscription" class="lbl transcription">
+      <span>Транскрипція<span v-if="transcriptionFilled" class="src">словник</span></span>
+      <input
+        ref="transcriptionInput" v-model="transcription" class="field" maxlength="100" placeholder="напр. /rɪˈlʌktənt/"
+        autocomplete="off" autocapitalize="off" spellcheck="false" :disabled="filling"
+        @input="transcriptionFilled = false"
+      />
+    </label>
 
     <div v-if="duplicate" class="row">
       <p class="err" role="alert">Слово вже є в пулі.</p>
@@ -393,11 +444,14 @@ defineExpose({ submit, reset, focusWord, dirty, canSave, saving, filling })
       </label>
     </div>
 
-    <div v-if="!filling && (meanings.length < MAX_MEANINGS || !showTags)" class="row">
+    <div v-if="!filling && (meanings.length < MAX_MEANINGS || !showTags || !showTranscription || !editing)" class="row">
       <button v-if="meanings.length < MAX_MEANINGS" type="button" class="chip add" @click="addMeaning">
         {{ meanings.length ? '+ ще одне значення' : '+ описати вручну' }}
       </button>
+      <button v-if="!showTranscription" type="button" class="chip add" @click="openTranscription">+ транскрипція</button>
+      <button v-else-if="!editing" type="button" class="chip add" title="Сховати поле транскрипції" @click="closeTranscription">− транскрипція</button>
       <button v-if="!showTags" type="button" class="chip add" @click="openTags">+ теги</button>
+      <button v-else-if="!editing" type="button" class="chip add" title="Сховати поле тегів" @click="closeTags">− теги</button>
     </div>
 
     <template v-if="showTags">
@@ -429,6 +483,8 @@ defineExpose({ submit, reset, focusWord, dirty, canSave, saving, filling })
 .word-row { display: flex; gap: 12px; align-items: flex-end; }
 .word-row .lbl { flex: 1; }
 .word-row .btn { height: 56px; padding-left: 24px; padding-right: 24px; }
+.transcription { max-width: 340px; }
+.transcription .field { font-family: 'Noto Sans', 'Segoe UI', system-ui, sans-serif; }
 
 /* Автозаповнення: рядок-підсумок, розгортається на місці */
 .auto {

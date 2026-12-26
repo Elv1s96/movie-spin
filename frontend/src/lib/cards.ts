@@ -14,6 +14,8 @@ export interface CardMeaning {
 export interface Card {
   id: string
   word: string
+  /** Транскрипція, як її вписали: «/rɪˈlʌktənt/». */
+  transcription: string | null
   tags: string[]
   /** Коробка Лейтнера: 0 — нове або помилився, 5 — вивчене. */
   box: number
@@ -192,6 +194,7 @@ export function exportCards(cards: Card[], now: Date) {
     exportedAt: now.toISOString(),
     cards: cards.map((c) => ({
       word: c.word,
+      transcription: c.transcription,
       tags: c.tags,
       meanings: c.meanings.map((m) => ({
         translation: m.translation,

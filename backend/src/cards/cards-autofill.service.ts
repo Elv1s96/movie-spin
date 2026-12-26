@@ -19,6 +19,8 @@ export interface Meaning {
 
 export interface AutofillResult {
   meanings: Meaning[];
+  /** Транскрипція зі словника; null — не знайшлася або вже була вписана. */
+  transcription: string | null;
   /** Модель Gemini, що відповіла; null — обійшлися без Gemini. */
   model: string | null;
   /**
@@ -101,8 +103,23 @@ export class CardsAutofillService {
     private readonly dictionary: DictionaryService,
   ) {}
 
+  /** Значення — як налаштовано; транскрипцію, якщо її ще немає, бере словник. */
   async autofill(email: string, dto: AutofillDto): Promise<AutofillResult> {
     const word = dto.word.trim().replace(/\s+/g, ' ');
+    const [filled, transcription] = await Promise.all([
+      this.fillMeanings(email, word, dto),
+      dto.transcription?.trim()
+        ? Promise.resolve(null)
+        : this.dictionary.transcription(word),
+    ]);
+    return { ...filled, transcription };
+  }
+
+  private async fillMeanings(
+    email: string,
+    word: string,
+    dto: AutofillDto,
+  ): Promise<Omit<AutofillResult, 'transcription'>> {
     const { sources } = dto;
     const count = dto.count ?? 1;
     const tasks: Tasks = {

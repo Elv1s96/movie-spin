@@ -298,6 +298,7 @@ onMounted(load)
               <p v-else class="gask big">{{ translations[0] }}</p>
             </template>
             <h2 v-else class="gword" :class="{ long: current.card.word.length > LONG_WORD }" lang="en">{{ current.card.word }}</h2>
+            <p v-if="!asking && current.card.transcription" class="gipa">{{ current.card.transcription }}</p>
 
             <template v-if="showDetails">
               <CardSenses v-if="current.card.meanings.length" :meanings="current.card.meanings" />
@@ -403,6 +404,7 @@ onMounted(load)
   text-wrap: balance; overflow-wrap: anywhere; text-shadow: 0 0 30px rgba(163, 91, 255, 0.7);
 }
 .gword.long { font-size: 42px; }
+.gipa { margin-top: -8px; font: 500 18px/1.3 'Noto Sans', 'Segoe UI', system-ui, sans-serif; color: var(--ink-muted); overflow-wrap: anywhere; }
 .gcard.is-right .gword { color: var(--accent-4); text-shadow: 0 0 30px rgba(57, 255, 168, 0.45); }
 .gask { font-size: 25px; font-weight: 600; line-height: 1.4; text-wrap: balance; overflow-wrap: anywhere; }
 .gask.big { font-size: 40px; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; text-shadow: 0 0 30px rgba(163, 91, 255, 0.7); }

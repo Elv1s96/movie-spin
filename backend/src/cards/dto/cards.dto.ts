@@ -16,6 +16,7 @@ import {
 
 export const MAX_MEANINGS = 8;
 export const MAX_TEXT_LENGTH = 1000;
+export const MAX_TRANSCRIPTION_LENGTH = 100;
 
 /** Одне значення слова; порожні значення сервіс відкидає. */
 export class MeaningDto {
@@ -41,6 +42,11 @@ export class CardDto {
   @MinLength(1)
   @MaxLength(100)
   word!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_TRANSCRIPTION_LENGTH)
+  transcription?: string | null;
 
   @IsOptional()
   @IsArray()
@@ -78,6 +84,12 @@ export class AutofillDto {
   @MinLength(1)
   @MaxLength(100)
   word!: string;
+
+  /** Транскрипція, якщо її вже вписано: тоді словник про неї не питаємо. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(MAX_TRANSCRIPTION_LENGTH)
+  transcription?: string;
 
   /** Те, що вже вписано у форму вручну. */
   @IsOptional()

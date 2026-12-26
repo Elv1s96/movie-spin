@@ -22,6 +22,7 @@ const clean = (v?: string | null): string | null => {
 /** Зводить дані форми до того, що лягає в БД: без порожніх значень і тегів. */
 export function normalizeCard(dto: CardDto) {
   const word = dto.word.trim().replace(/\s+/g, ' ');
+  const transcription = clean(dto.transcription);
   const tags = [
     ...new Set(
       (dto.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean),
@@ -35,7 +36,7 @@ export function normalizeCard(dto: CardDto) {
     }))
     .filter((m) => m.definition || m.translation || m.definitionTranslation)
     .map((m, position) => ({ ...m, position }));
-  return { word, tags, meanings };
+  return { word, transcription, tags, meanings };
 }
 
 @Injectable()
@@ -74,11 +75,17 @@ export class CardsService {
   }
 
   async create(userId: string, dto: CardDto) {
-    const { word, tags, meanings } = normalizeCard(dto);
+    const { word, transcription, tags, meanings } = normalizeCard(dto);
     if (!word) throw new ForbiddenException('Порожнє слово');
     await this.assertUnique(userId, word);
     return this.prisma.card.create({
-      data: { userId, word, tags, meanings: { create: meanings } },
+      data: {
+        userId,
+        word,
+        transcription,
+        tags,
+        meanings: { create: meanings },
+      },
       include: WITH_MEANINGS,
     });
   }
@@ -86,13 +93,14 @@ export class CardsService {
   /** Повна заміна вмісту картки; прогрес повторення не чіпаємо. */
   async update(id: string, userId: string, dto: CardDto) {
     await this.assertOwned(id, userId);
-    const { word, tags, meanings } = normalizeCard(dto);
+    const { word, transcription, tags, meanings } = normalizeCard(dto);
     if (!word) throw new ForbiddenException('Порожнє слово');
     await this.assertUnique(userId, word, id);
     return this.prisma.card.update({
       where: { id },
       data: {
         word,
+        transcription,
         tags,
         meanings: { deleteMany: {}, create: meanings },
       },
@@ -140,11 +148,12 @@ export class CardsService {
     const fresh = parsed.cards.filter((c) => !have.has(c.word.toLowerCase()));
     if (fresh.length) {
       await this.prisma.$transaction(
-        fresh.map(({ word, tags, meanings, progress }) =>
+        fresh.map(({ word, transcription, tags, meanings, progress }) =>
           this.prisma.card.create({
             data: {
               userId,
               word,
+              transcription,
               tags,
               ...progress,
               meanings: { create: meanings },

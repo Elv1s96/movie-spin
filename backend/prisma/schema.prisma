@@ -290,6 +290,8 @@ model Card {
   id        String   @id @default(cuid())
   userId    String
   word      String
+  // Необов'язкова транскрипція, як її вписали: /rɪˈlʌktənt/.
+  transcription String?
   // Необов'язкові теги (нижній регістр) — за ними фільтрують пул і гру.
   tags      String[]
   // Інтервальне повторення (коробки Лейтнера): 0 — нове або помилився,

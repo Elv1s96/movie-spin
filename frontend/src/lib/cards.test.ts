@@ -18,6 +18,7 @@ function card(id: string, word: string, over: Partial<Card> = {}): Card {
   return {
     id,
     word,
+    transcription: null,
     tags: [],
     box: 0,
     dueAt: past,

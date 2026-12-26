@@ -1,4 +1,8 @@
-import { MAX_MEANINGS, MAX_TEXT_LENGTH } from './dto/cards.dto';
+import {
+  MAX_MEANINGS,
+  MAX_TEXT_LENGTH,
+  MAX_TRANSCRIPTION_LENGTH,
+} from './dto/cards.dto';
 import { MAX_BOX } from './cards-review';
 import { normalizeCard } from './cards.service';
 
@@ -7,6 +11,7 @@ export const MAX_IMPORT_CARDS = 5000;
 
 export interface ImportCard {
   word: string;
+  transcription: string | null;
   tags: string[];
   meanings: {
     position: number;
@@ -82,7 +87,12 @@ export function parseImport(raw: unknown): {
           .map((t) => t.trim().slice(0, 30))
           .slice(0, 10)
       : [];
-    const card = normalizeCard({ word, tags, meanings });
+    const card = normalizeCard({
+      word,
+      transcription: text(item.transcription, MAX_TRANSCRIPTION_LENGTH),
+      tags,
+      meanings,
+    });
     if (!card.word) {
       invalid++;
       continue;
