@@ -1,0 +1,98 @@
+/* Спільні дрібниці розділу «Картки» (сторінки «Слова» і «Гра»): картка-панель,
+   чипси, підписи полів, значки. Усе під класом .cards-ui, щоб інші сторінки
+   сайту не змінилися: його ставимо на <main> сторінки й на вікно, винесене
+   Teleport'ом у <body>. Великі блоки (бобіна, список значень, форма слова, пул)
+   живуть у scoped-стилях своїх компонентів. */
+
+.cards-ui .btn { white-space: nowrap; text-decoration: none; text-align: center; }
+.cards-ui .btn:focus-visible,
+.cards-ui .chip:focus-visible,
+.cards-ui .icon-btn:focus-visible,
+.cards-ui summary:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; }
+.cards-ui summary { cursor: pointer; list-style: none; }
+.cards-ui summary::-webkit-details-marker { display: none; }
+
+.cards-ui .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cards-ui .push { margin-left: auto; }
+
+.cards-ui .card {
+  display: flex; flex-direction: column; gap: 14px; padding: 22px;
+  border: 1.5px solid var(--line-soft); border-radius: 14px;
+  background: linear-gradient(180deg, rgba(24, 17, 48, 0.85) 0%, rgba(13, 8, 28, 0.9) 100%);
+  box-shadow: 0 0 30px -12px var(--accent-3), 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+.cards-ui .card h2 { font-size: 17px; }
+
+.cards-ui .lbl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.cards-ui .lbl > span {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted);
+}
+.cards-ui textarea.field { display: block; resize: vertical; line-height: 1.5; field-sizing: content; min-height: 68px; }
+.cards-ui .field-word { height: 56px; padding: 0 18px; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.cards-ui .field-word::placeholder { font-weight: 500; }
+.cards-ui .field.bad {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px rgba(255, 77, 109, 0.12), 0 0 16px rgba(255, 77, 109, 0.25);
+}
+
+.cards-ui .chip {
+  padding: 7px 13px; font-size: 13px; font-weight: 600;
+  border: 1.5px solid var(--line-soft); border-radius: 999px;
+  background: rgba(255, 255, 255, 0.02); color: var(--ink-dim);
+  cursor: pointer; white-space: nowrap;
+  transition: border-color 0.18s, color 0.18s, box-shadow 0.18s, background 0.18s;
+}
+.cards-ui .chip:hover:not(:disabled) { border-color: var(--accent-2); color: var(--accent-2); }
+.cards-ui .chip.on {
+  border-color: var(--accent); color: #ff5fae;
+  background: rgba(255, 45, 149, 0.1); box-shadow: 0 0 12px rgba(255, 45, 149, 0.3);
+}
+.cards-ui .chip.add { border-style: dashed; color: var(--ink-muted); }
+.cards-ui .chip.sm { padding: 4px 10px; font-size: 12px; }
+.cards-ui .chip:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.cards-ui .pill {
+  display: inline-block; min-width: 32px; padding: 3px 10px; text-align: center;
+  font-size: 12px; font-weight: 700; border-radius: 999px; color: #ff5fae;
+  background: rgba(255, 45, 149, 0.12); border: 1px solid rgba(255, 45, 149, 0.4);
+}
+.cards-ui .badge {
+  padding: 4px 11px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  white-space: nowrap; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-dim);
+}
+.cards-ui .badge.wait { border-color: var(--accent-5); color: var(--accent-5); }
+.cards-ui .badge.new { border-color: var(--accent-2); color: var(--accent-2); }
+.cards-ui .tag {
+  font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
+  border: 1px solid var(--line-soft); color: var(--ink-muted);
+}
+
+.cards-ui .icon-btn {
+  width: 34px; height: 34px; flex: 0 0 34px;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line-soft); border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02); color: var(--ink-muted);
+  cursor: pointer; transition: border-color 0.18s, color 0.18s, box-shadow 0.18s;
+}
+.cards-ui .icon-btn:hover { border-color: var(--accent-2); color: var(--accent-2); box-shadow: 0 0 12px -2px var(--accent-2); }
+.cards-ui .icon-btn.del:hover { border-color: var(--danger); color: var(--danger); box-shadow: 0 0 12px -2px var(--danger); }
+
+.cards-ui .note { font-size: 13px; line-height: 1.5; color: var(--ink-muted); }
+.cards-ui .hint { font-size: 13px; line-height: 1.5; color: var(--accent-5); }
+.cards-ui .ok { font-size: 13px; line-height: 1.5; color: var(--accent-4); }
+.cards-ui .err { font-size: 14px; line-height: 1.5; color: var(--danger); }
+
+.cards-ui .i {
+  width: 16px; height: 16px; flex: 0 0 16px;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+
+@media (max-width: 720px) {
+  .cards-ui .card { padding: 18px 16px; }
+  .cards-ui .btn { min-height: 44px; }
+  .cards-ui .chip { min-height: 40px; }
+  .cards-ui .chip.sm { min-height: 36px; padding: 4px 13px; }
+  .cards-ui .field { font-size: 16px; }
+  .cards-ui .field-word { font-size: 17px; padding: 0 14px; }
+  .cards-ui .icon-btn { width: 44px; height: 44px; flex-basis: 44px; }
+}

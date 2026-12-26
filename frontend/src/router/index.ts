@@ -53,6 +53,17 @@ const router = createRouter({
       name: 'subtitles',
       component: () => import('../views/SubtitlesView.vue'),
     },
+    // Картки для вивчення англійської: пул слів і гра на повторення.
+    {
+      path: '/cards',
+      name: 'cards',
+      component: () => import('../views/CardsView.vue'),
+    },
+    {
+      path: '/cards/game',
+      name: 'cards-game',
+      component: () => import('../views/CardsGameView.vue'),
+    },
     {
       path: '/wheels/:id',
       name: 'wheel',

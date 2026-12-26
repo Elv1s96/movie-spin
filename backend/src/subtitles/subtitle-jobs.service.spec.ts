@@ -8,7 +8,7 @@ import {
   GeminiRateLimitError,
   GeminiService,
   SubtitleLine,
-} from './gemini.service';
+} from '../gemini/gemini.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateJobDto } from './dto/subtitles.dto';
 

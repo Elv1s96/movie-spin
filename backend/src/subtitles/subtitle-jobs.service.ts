@@ -17,7 +17,7 @@ import {
   GeminiService,
   GeminiUnavailableError,
   SubtitleLine,
-} from './gemini.service';
+} from '../gemini/gemini.service';
 import { CreateJobDto } from './dto/subtitles.dto';
 
 /**

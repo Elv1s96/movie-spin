@@ -11,6 +11,7 @@ import { SuggestionsModule } from './suggestions/suggestions.module';
 import { GuestAuthModule } from './guest-auth/guest-auth.module';
 import { BingoModule } from './bingo/bingo.module';
 import { SubtitlesModule } from './subtitles/subtitles.module';
+import { CardsModule } from './cards/cards.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { SubtitlesModule } from './subtitles/subtitles.module';
     GuestAuthModule,
     BingoModule,
     SubtitlesModule,
+    CardsModule,
   ],
 })
 export class AppModule {}

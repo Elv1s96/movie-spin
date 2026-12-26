@@ -334,6 +334,55 @@ export class GeminiService {
   }
 
   /**
+   * Чи можна цьому акаунту витрачати квоту ключа. Список спільний для всіх
+   * розділів, що ходять у Gemini (SUBTITLES_ALLOWED_EMAILS; порожньо — усім).
+   */
+  isAllowed(email: string): boolean {
+    const list = (this.config.get<string>('SUBTITLES_ALLOWED_EMAILS') ?? '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    return !list.length || list.includes(email.toLowerCase());
+  }
+
+  /**
+   * Один запит зі структурованою відповіддю: повертає розібраний JSON за
+   * схемою. Друга спроба — лише коли модель відповіла не-JSON.
+   */
+  async generateJson(
+    system: string,
+    userText: string,
+    schema: unknown,
+  ): Promise<unknown> {
+    this.assertConfigured();
+    const body = {
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: 'user', parts: [{ text: userText }] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseJsonSchema: schema,
+      },
+      safetySettings: SAFETY_SETTINGS,
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const raw = await this.callApi(body);
+      try {
+        return JSON.parse(
+          raw
+            .trim()
+            .replace(/^```(?:json)?\s*/i, '')
+            .replace(/\s*```$/, ''),
+        );
+      } catch {
+        this.logger.warn(`Gemini: відповідь не є JSON (спроба ${attempt + 1})`);
+      }
+    }
+    throw new BadGatewayException(
+      'Модель повернула відповідь не у форматі JSON',
+    );
+  }
+
+  /**
    * Виклик generateContent через ланцюжок моделей. Модель, що вичерпала ліміт
    * або не відповідає, «остигає» до відомого часу, а запит іде до наступної.
    * Якщо не лишилось жодної — кидає помилку з часом, коли з'явиться перша.

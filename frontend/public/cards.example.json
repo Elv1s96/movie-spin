@@ -1,0 +1,28 @@
+{
+  "cards": [
+    {
+      "word": "eerie"
+    },
+    {
+      "word": "reluctant",
+      "translation": "неохочий",
+      "definition": "not willing to do something and therefore slow to do it",
+      "definitionTranslation": "той, хто не хоче чогось робити й тому зволікає"
+    },
+    {
+      "word": "give up",
+      "tags": ["phrasal"],
+      "meanings": [
+        {
+          "translation": "здаватися",
+          "definition": "to stop trying because something is too difficult",
+          "definitionTranslation": "припинити спроби, бо щось надто складно"
+        },
+        {
+          "translation": "кинути (звичку)",
+          "definition": "to stop doing something that you used to do regularly"
+        }
+      ]
+    }
+  ]
+}

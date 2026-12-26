@@ -12,7 +12,7 @@ import {
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/jwt.strategy';
-import { GeminiService } from './gemini.service';
+import { GeminiService } from '../gemini/gemini.service';
 import { SubtitlesService } from './subtitles.service';
 import { SubtitleJobsService } from './subtitle-jobs.service';
 import {

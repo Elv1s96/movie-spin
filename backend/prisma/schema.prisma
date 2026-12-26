@@ -22,6 +22,7 @@ model User {
   suggestionSessions SuggestionSession[]
   subtitlePresets SubtitlePreset[]
   subtitleJobs SubtitleJob[]
+  cards Card[]
 }
 
 // Каталог жанрів користувача — джерело для вибору чипсами у формі фільму.
@@ -281,4 +282,46 @@ model SubtitleJob {
 
   @@index([userId, createdAt])
   @@index([status, createdAt])
+}
+
+// Картка для вивчення англійської: слово + одне чи кілька значень. Разом
+// картки користувача утворюють пул, з якого гра бере слова на повторення.
+model Card {
+  id        String   @id @default(cuid())
+  userId    String
+  word      String
+  // Необов'язкові теги (нижній регістр) — за ними фільтрують пул і гру.
+  tags      String[]
+  // Інтервальне повторення (коробки Лейтнера): 0 — нове або помилився,
+  // 5 — вивчене. dueAt — коли слово знову час показати.
+  box       Int      @default(0)
+  dueAt     DateTime @default(now())
+  correct   Int      @default(0)
+  wrong     Int      @default(0)
+  lastReviewedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meanings CardMeaning[]
+
+  @@index([userId, createdAt])
+}
+
+// Одне значення слова. Усі поля необов'язкові: можна мати лише переклад,
+// лише визначення або все разом.
+model CardMeaning {
+  id       String @id @default(cuid())
+  cardId   String
+  position Int    @default(0)
+  // Визначення англійською.
+  definition            String?
+  // Переклад слова українською (у цьому значенні).
+  translation           String?
+  // Переклад визначення українською.
+  definitionTranslation String?
+
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([cardId, position])
 }
