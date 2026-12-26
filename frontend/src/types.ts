@@ -1,6 +1,32 @@
+/** Модулі, доступ до яких роздає адмін (дзеркало access/modules.ts на бекенді). */
+export type ModuleKey = 'movies' | 'subtitles' | 'cards' | 'bingo'
+
+/** owner — головний адмін (один), admin — адмін, user — звичайний юзер. */
+export type Role = 'owner' | 'admin' | 'user'
+
 export interface AuthUser {
   id: string
   email: string
+  role: Role
+  /** Модулі, доступні зараз: роль і опція «для всіх» уже враховані бекендом. */
+  modules: ModuleKey[]
+}
+
+/** Юзер у списку адмінки; modules — те, що ввімкнено особисто йому. */
+export interface AdminUser {
+  id: string
+  email: string
+  role: Role
+  blocked: boolean
+  modules: ModuleKey[]
+  createdAt: string
+}
+
+/** Модуль з його загальною опцією «для всіх». */
+export interface ModuleSetting {
+  key: ModuleKey
+  title: string
+  forAll: boolean
 }
 
 /** Жанр із каталогу користувача (джерело для вибору чипсами). */

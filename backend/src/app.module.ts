@@ -12,6 +12,8 @@ import { GuestAuthModule } from './guest-auth/guest-auth.module';
 import { BingoModule } from './bingo/bingo.module';
 import { SubtitlesModule } from './subtitles/subtitles.module';
 import { CardsModule } from './cards/cards.module';
+import { AccessModule } from './access/access.module';
+import { AdminModule } from './admin/admin.module';
 
 @Module({
   imports: [
@@ -22,7 +24,9 @@ import { CardsModule } from './cards/cards.module';
       serveRoot: '/uploads',
     }),
     PrismaModule,
+    AccessModule,
     AuthModule,
+    AdminModule,
     WheelsModule,
     MoviesModule,
     GenresModule,

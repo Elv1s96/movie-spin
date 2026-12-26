@@ -334,18 +334,6 @@ export class GeminiService {
   }
 
   /**
-   * Чи можна цьому акаунту витрачати квоту ключа. Список спільний для всіх
-   * розділів, що ходять у Gemini (SUBTITLES_ALLOWED_EMAILS; порожньо — усім).
-   */
-  isAllowed(email: string): boolean {
-    const list = (this.config.get<string>('SUBTITLES_ALLOWED_EMAILS') ?? '')
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
-    return !list.length || list.includes(email.toLowerCase());
-  }
-
-  /**
    * Один запит зі структурованою відповіддю: повертає розібраний JSON за
    * схемою. Друга спроба — лише коли модель відповіла не-JSON.
    */

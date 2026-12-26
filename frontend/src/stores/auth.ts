@@ -1,13 +1,18 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { http } from '../api/http'
-import type { AuthUser } from '../types'
+import type { AuthUser, ModuleKey } from '../types'
 
 export const useAuthStore = defineStore('auth', () => {
   const token = ref<string | null>(localStorage.getItem('spin_token'))
   const user = ref<AuthUser | null>(null)
 
   const isAuthed = computed(() => !!token.value)
+  const isAdmin = computed(() => user.value?.role === 'owner' || user.value?.role === 'admin')
+
+  function hasModule(key: ModuleKey) {
+    return !!user.value?.modules.includes(key)
+  }
 
   function setSession(t: string, u: AuthUser) {
     token.value = t
@@ -41,5 +46,5 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('spin_token')
   }
 
-  return { token, user, isAuthed, register, login, fetchMe, logout }
+  return { token, user, isAuthed, isAdmin, hasModule, register, login, fetchMe, logout }
 })

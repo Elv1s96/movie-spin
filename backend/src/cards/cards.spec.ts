@@ -92,10 +92,9 @@ describe('pickDefinitions', () => {
 });
 
 describe('CardsAutofillService', () => {
-  function setup(geminiAnswer: unknown = [], allowed = true) {
+  function setup(geminiAnswer: unknown = []) {
     const gemini = {
       lastModel: 'fake-model',
-      isAllowed: jest.fn(() => allowed),
       generateJson: jest.fn((..._args: unknown[]) =>
         Promise.resolve(geminiAnswer),
       ),
@@ -115,7 +114,7 @@ describe('CardsAutofillService', () => {
 
   it('лише словник — без запиту до Gemini', async () => {
     const { service, gemini } = setup();
-    const r = await service.autofill('a@b.c', {
+    const r = await service.autofill({
       word: 'run',
       sources: {
         translation: 'manual',
@@ -150,7 +149,7 @@ describe('CardsAutofillService', () => {
         definitionTranslation: 'швидко рухатись',
       },
     ]);
-    const r = await service.autofill('a@b.c', {
+    const r = await service.autofill({
       word: 'run',
       sources: {
         translation: 'gemini',
@@ -181,7 +180,7 @@ describe('CardsAutofillService', () => {
         definitionTranslation: 'мала тварина',
       },
     ]);
-    const r = await service.autofill('a@b.c', {
+    const r = await service.autofill({
       word: 'cat',
       sources: {
         translation: 'gemini',
@@ -208,7 +207,7 @@ describe('CardsAutofillService', () => {
     const { service, gemini } = setup([
       { id: 0, definition: '', translation: 'один', definitionTranslation: '' },
     ]);
-    const r = await service.autofill('a@b.c', {
+    const r = await service.autofill({
       word: 'one',
       sources: {
         translation: 'gemini',
@@ -227,26 +226,10 @@ describe('CardsAutofillService', () => {
     ]);
   });
 
-  it('акаунт без доступу до Gemini отримує 403 ще до запитів', async () => {
-    const { service, gemini, dictionary } = setup([], false);
-    await expect(
-      service.autofill('a@b.c', {
-        word: 'run',
-        sources: {
-          translation: 'gemini',
-          definition: 'dictionary',
-          definitionTranslation: 'manual',
-        },
-      }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    expect(dictionary.definitions).not.toHaveBeenCalled();
-    expect(gemini.generateJson).not.toHaveBeenCalled();
-  });
-
   it('порожня відповідь Gemini — помилка, а не порожня картка', async () => {
     const { service } = setup([]);
     await expect(
-      service.autofill('a@b.c', {
+      service.autofill({
         word: 'run',
         sources: {
           translation: 'gemini',
@@ -273,7 +256,7 @@ describe('CardsAutofillService', () => {
       gemini.generateJson.mockRejectedValue(
         new GeminiRateLimitError(3_600_000, true),
       );
-      const r = await service.autofill('a@b.c', dictionaryPlusGemini);
+      const r = await service.autofill(dictionaryPlusGemini);
       expect(r.model).toBeNull();
       expect(r.warning).toBe(
         'Ліміт Gemini на сьогодні вичерпано. Визначення взято зі словника, переклади впиши вручну.',
@@ -297,14 +280,14 @@ describe('CardsAutofillService', () => {
       gemini.generateJson.mockRejectedValue(
         new GeminiRateLimitError(30_000, false),
       );
-      const minute = await service.autofill('a@b.c', dictionaryPlusGemini);
+      const minute = await service.autofill(dictionaryPlusGemini);
       expect(minute.warning).toContain('Хвилинний ліміт Gemini вичерпано');
       expect(minute.meanings).toHaveLength(2);
 
       gemini.generateJson.mockRejectedValue(
         new GeminiUnavailableError('Gemini тимчасово не відповідає'),
       );
-      const down = await service.autofill('a@b.c', dictionaryPlusGemini);
+      const down = await service.autofill(dictionaryPlusGemini);
       expect(down.warning).toContain('Gemini зараз не відповідає');
       expect(down.meanings[0].definition).toBe('dict one');
     });
@@ -314,7 +297,7 @@ describe('CardsAutofillService', () => {
       gemini.generateJson.mockRejectedValue(
         new GeminiRateLimitError(3_600_000, true),
       );
-      const r = await service.autofill('a@b.c', {
+      const r = await service.autofill({
         word: 'run',
         sources: {
           translation: 'manual',
@@ -338,7 +321,7 @@ describe('CardsAutofillService', () => {
       const limit = new GeminiRateLimitError(3_600_000, true);
       gemini.generateJson.mockRejectedValue(limit);
       await expect(
-        service.autofill('a@b.c', {
+        service.autofill({
           word: 'run',
           sources: {
             translation: 'gemini',
@@ -349,7 +332,7 @@ describe('CardsAutofillService', () => {
       ).rejects.toBe(limit);
       // Визначення вписане руками — словник нічого не дав, отже теж помилка.
       await expect(
-        service.autofill('a@b.c', {
+        service.autofill({
           word: 'run',
           sources: {
             translation: 'gemini',
@@ -365,7 +348,7 @@ describe('CardsAutofillService', () => {
       const { service, gemini } = setup();
       gemini.generateJson.mockRejectedValue(new ForbiddenException('ні'));
       await expect(
-        service.autofill('a@b.c', dictionaryPlusGemini),
+        service.autofill(dictionaryPlusGemini),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
   });

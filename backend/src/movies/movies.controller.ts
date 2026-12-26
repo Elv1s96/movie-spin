@@ -18,10 +18,13 @@ import { randomUUID } from 'crypto';
 import { MoviesService } from './movies.service';
 import { CreateMovieDto, UpdateMovieDto, ImportMoviesDto } from './dto/movie.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { ModuleGuard } from '../access/module.guard';
+import { RequireModule } from '../access/require-module.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/jwt.strategy';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, ModuleGuard)
+@RequireModule('movies')
 @Controller('movies')
 export class MoviesController {
   constructor(private readonly movies: MoviesService) {}

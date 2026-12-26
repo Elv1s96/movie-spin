@@ -27,7 +27,6 @@ interface Preset {
 
 interface ApiConfig {
   configured: boolean
-  allowed: boolean
   /** Моделі в порядку переваги: перша — основна, решта — запасні. */
   models: string[]
 }
@@ -307,8 +306,7 @@ const canSubmit = computed(
     staged.value.every((f) => f.parsed.translatable > 0) &&
     !!prompt.value.trim() &&
     !submitting.value &&
-    !!config.value?.configured &&
-    !!config.value?.allowed,
+    !!config.value?.configured,
 )
 
 /** Віддає файли бекенду: далі він перекладає сам, сторінку можна закрити. */
@@ -625,9 +623,6 @@ onBeforeUnmount(() => {
         Ключ Gemini не налаштовано: додай <code>GEMINI_API_KEY</code> у <code>backend/.env</code>
         і перезапусти бекенд.
       </p>
-      <p v-else-if="config && !config.allowed" class="warn">
-        Переклад субтитрів недоступний для цього акаунта.
-      </p>
 
       <!-- 1. Промпт -->
       <section class="card">
@@ -677,7 +672,7 @@ onBeforeUnmount(() => {
             <button
               class="btn btn-primary btn-sm"
               type="submit"
-              :disabled="generating || submitting || !genTitle.trim() || genLanguage.trim().length < 2 || !config?.configured || !config?.allowed"
+              :disabled="generating || submitting || !genTitle.trim() || genLanguage.trim().length < 2 || !config?.configured"
             >{{ generating ? 'Генерую…' : 'Згенерувати' }}</button>
             <button class="btn btn-ghost btn-sm" type="button" :disabled="generating || submitting" @click="pasteOwn">
               Вставити свій

@@ -3,37 +3,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { PresetDto, UpdatePresetDto } from './dto/subtitles.dto';
 
 @Injectable()
 export class SubtitlesService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
-  ) {}
-
-  /**
-   * Переклад витрачає квоту ключа Gemini, а реєстрація на сайті відкрита.
-   * SUBTITLES_ALLOWED_EMAILS (через кому) обмежує, кому він доступний;
-   * порожнє значення — усім, хто ввійшов.
-   */
-  isAllowed(email: string): boolean {
-    const list = (this.config.get<string>('SUBTITLES_ALLOWED_EMAILS') ?? '')
-      .split(',')
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
-    return !list.length || list.includes(email.toLowerCase());
-  }
-
-  assertAllowed(email: string) {
-    if (!this.isAllowed(email)) {
-      throw new ForbiddenException(
-        'Переклад субтитрів недоступний для цього акаунта',
-      );
-    }
-  }
+  constructor(private readonly prisma: PrismaService) {}
 
   listPresets(userId: string) {
     return this.prisma.subtitlePreset.findMany({

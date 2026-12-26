@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { AccessService } from '../access/access.service';
 import { GuestAuthService, GuestProfile } from '../guest-auth/guest-auth.service';
 import { StartSessionDto, SuggestDto } from './dto/suggestion.dto';
 import { normalizeOptions, SessionOptions } from './session-options';
@@ -77,6 +78,7 @@ export class SuggestionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly guests: GuestAuthService,
+    private readonly access: AccessService,
   ) {}
 
   // ── Бік власника ──────────────────────────────────────────────────────────
@@ -352,9 +354,12 @@ export class SuggestionsService {
     if (!token) throw new NotFoundException('Посилання недійсне');
     const owner = await this.prisma.user.findUnique({
       where: { shareToken: token },
-      select: { id: true },
+      select: { id: true, role: true, blocked: true, modules: true },
     });
-    if (!owner) throw new NotFoundException('Посилання недійсне або відкликане');
+    // Власника заблоковано або йому вимкнули «Кіно» — посилання закрите.
+    if (!owner || !this.access.has(owner, 'movies')) {
+      throw new NotFoundException('Посилання недійсне або відкликане');
+    }
 
     const session = await this.prisma.suggestionSession.findFirst({
       where: { userId: owner.id, closedAt: null },

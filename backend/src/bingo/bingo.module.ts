@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { BingoService } from './bingo.service';
+import { AuthModule } from '../auth/auth.module';
+import { BingoCreateGuard } from './bingo-create.guard';
 import { PublicBingoController } from './public-bingo.controller';
 import {
   BINGO_CREATE_LIMIT,
@@ -13,6 +15,7 @@ import {
 
 @Module({
   imports: [
+    AuthModule,
     // Гард підключено лише на PublicBingoController (не через APP_GUARD),
     // тож решту API ці ліміти не зачіпають. Лічильники в пам'яті процесу —
     // бекенд один, для такого масштабу Redis не потрібен.
@@ -23,6 +26,6 @@ import {
     ]),
   ],
   controllers: [PublicBingoController],
-  providers: [BingoService],
+  providers: [BingoService, BingoCreateGuard],
 })
 export class BingoModule {}

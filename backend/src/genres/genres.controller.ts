@@ -11,10 +11,13 @@ import {
 import { GenresService } from './genres.service';
 import { CreateGenreDto, RenameGenreDto } from './dto/genre.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { ModuleGuard } from '../access/module.guard';
+import { RequireModule } from '../access/require-module.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/jwt.strategy';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, ModuleGuard)
+@RequireModule('movies')
 @Controller('genres')
 export class GenresController {
   constructor(private readonly genres: GenresService) {}

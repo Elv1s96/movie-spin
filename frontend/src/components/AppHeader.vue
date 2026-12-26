@@ -69,22 +69,27 @@ function logout() {
   <header class="topbar">
     <div class="brand">Кінолесо<span>.</span></div>
     <nav class="nav" @scroll.passive="closeCards()">
-      <router-link :to="{ name: 'wheels' }">Колеса</router-link>
-      <router-link :to="{ name: 'movies' }">Мої фільми</router-link>
-      <router-link :to="{ name: 'genres' }">Жанри</router-link>
+      <template v-if="auth.hasModule('movies')">
+        <router-link :to="{ name: 'wheels' }">Колеса</router-link>
+        <router-link :to="{ name: 'movies' }">Мої фільми</router-link>
+        <router-link :to="{ name: 'genres' }">Жанри</router-link>
+      </template>
       <router-link
+        v-if="auth.hasModule('bingo')"
         :to="{ name: 'bingo' }"
         :class="{ 'router-link-active': inBingo }"
         :aria-current="inBingo ? 'page' : undefined"
       >Бінго</router-link>
-      <router-link :to="{ name: 'subtitles' }">Субтитри</router-link>
+      <router-link v-if="auth.hasModule('subtitles')" :to="{ name: 'subtitles' }">Субтитри</router-link>
       <button
+        v-if="auth.hasModule('cards')"
         ref="cardsBtn" type="button" class="nav-drop" :class="{ active: inCards, open: cardsOpen }"
         aria-haspopup="true" :aria-expanded="cardsOpen" @click="toggleCards"
       >
         Картки
         <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
+      <router-link v-if="auth.isAdmin" :to="{ name: 'admin' }">Адмінка</router-link>
     </nav>
     <Teleport to="body">
       <div

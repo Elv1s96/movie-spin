@@ -22,5 +22,7 @@ import { JwtStrategy } from './jwt.strategy';
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy],
+  // Бінго перевіряє необов'язковий вхід на створенні дошки.
+  exports: [AuthService],
 })
 export class AuthModule {}

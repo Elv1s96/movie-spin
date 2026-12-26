@@ -2,11 +2,14 @@ import { Body, Controller, Delete, Get, Post, UseGuards } from '@nestjs/common';
 import { SuggestionsService } from './suggestions.service';
 import { StartSessionDto } from './dto/suggestion.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { ModuleGuard } from '../access/module.guard';
+import { RequireModule } from '../access/require-module.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/jwt.strategy';
 
 // Керування сесією пропонування — бік власника списку.
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, ModuleGuard)
+@RequireModule('movies')
 @Controller('suggestions')
 export class SuggestionsController {
   constructor(private readonly suggestions: SuggestionsService) {}

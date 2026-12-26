@@ -14,6 +14,16 @@ model User {
   // Токен публічного посилання на бібліотеку («Поділитися»). null — посилання
   // не створене або відкликане; будь-хто з токеном бачить список лише на читання.
   shareToken   String?  @unique
+  // 'owner' — головний адмін (один, створюється консольною командою),
+  // 'admin' — керує звичайними юзерами, 'user' — звичайний юзер.
+  // Рядок, а не enum: значення перевіряє код (access/modules.ts).
+  role         String   @default("user")
+  // Заблокований не може ввійти, а його публічні посилання не працюють;
+  // дані при цьому лишаються.
+  blocked      Boolean  @default(false)
+  // Ключі модулів, увімкнених цьому юзеру (див. access/modules.ts).
+  // Адміни мають усі модулі незалежно від цього списку.
+  modules      String[] @default(["movies"])
   createdAt    DateTime @default(now())
 
   wheels Wheel[]
@@ -23,6 +33,13 @@ model User {
   subtitlePresets SubtitlePreset[]
   subtitleJobs SubtitleJob[]
   cards Card[]
+}
+
+// Загальні опції модуля. forAll = модуль доступний усім без індивідуального
+// дозволу (для Бінго — ще й без входу). Рядка немає — forAll = false.
+model ModuleSetting {
+  key    String  @id
+  forAll Boolean @default(false)
 }
 
 // Каталог жанрів користувача — джерело для вибору чипсами у формі фільму.

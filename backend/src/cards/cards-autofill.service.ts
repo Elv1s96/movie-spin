@@ -1,6 +1,5 @@
 import {
   BadGatewayException,
-  ForbiddenException,
   Injectable,
 } from '@nestjs/common';
 import {
@@ -104,10 +103,10 @@ export class CardsAutofillService {
   ) {}
 
   /** Значення — як налаштовано; транскрипцію, якщо її ще немає, бере словник. */
-  async autofill(email: string, dto: AutofillDto): Promise<AutofillResult> {
+  async autofill(dto: AutofillDto): Promise<AutofillResult> {
     const word = dto.word.trim().replace(/\s+/g, ' ');
     const [filled, transcription] = await Promise.all([
-      this.fillMeanings(email, word, dto),
+      this.fillMeanings(word, dto),
       dto.transcription?.trim()
         ? Promise.resolve(null)
         : this.dictionary.transcription(word),
@@ -116,7 +115,6 @@ export class CardsAutofillService {
   }
 
   private async fillMeanings(
-    email: string,
     word: string,
     dto: AutofillDto,
   ): Promise<Omit<AutofillResult, 'transcription'>> {
@@ -129,13 +127,6 @@ export class CardsAutofillService {
     };
     const needsGemini =
       tasks.writeDefinition || tasks.translateWord || tasks.translateDefinition;
-    // Перевіряємо доступ до того, як іти в словник, — щоб не робити зайвого.
-    if (needsGemini && !this.gemini.isAllowed(email)) {
-      throw new ForbiddenException(
-        'Автозаповнення через Gemini недоступне для цього акаунта',
-      );
-    }
-
     const draft: Meaning[] = (dto.meanings ?? []).map((m) => ({
       definition: clean(m.definition),
       translation: clean(m.translation),

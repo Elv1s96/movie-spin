@@ -10,6 +10,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { ModuleGuard } from '../access/module.guard';
+import { RequireModule } from '../access/require-module.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/jwt.strategy';
 import { GeminiService } from '../gemini/gemini.service';
@@ -19,7 +21,8 @@ import { AutofillDto, CardDto, ReviewDto } from './dto/cards.dto';
 
 // Картки для вивчення англійської: пул слів користувача, автозаповнення
 // перекладів і визначень, облік повторень. Сама гра живе у браузері.
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, ModuleGuard)
+@RequireModule('cards')
 @Controller('cards')
 export class CardsController {
   constructor(
@@ -30,10 +33,8 @@ export class CardsController {
 
   /** Чи доступний Gemini — щоб форма одразу показала, які джерела працюють. */
   @Get('config')
-  config(@CurrentUser() user: AuthUser) {
-    return {
-      gemini: !!this.gemini.apiKey && this.gemini.isAllowed(user.email),
-    };
+  config() {
+    return { gemini: !!this.gemini.apiKey };
   }
 
   @Get()
@@ -49,8 +50,8 @@ export class CardsController {
   /** Чернетка значень для форми; у БД нічого не пише. */
   @Post('autofill')
   @HttpCode(200)
-  autofill(@CurrentUser() user: AuthUser, @Body() dto: AutofillDto) {
-    return this.autofillService.autofill(user.email, dto);
+  autofill(@Body() dto: AutofillDto) {
+    return this.autofillService.autofill(dto);
   }
 
   /** Імпорт слів із JSON-файлу (формат — у frontend/public/cards.example.json). */

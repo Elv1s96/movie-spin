@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { AccessService } from '../access/access.service';
 import { CreateMovieDto, UpdateMovieDto } from './dto/movie.dto';
 
 // Поля, які віддаємо по публічному посиланню. userId свідомо не віддаємо —
@@ -34,7 +35,10 @@ export interface ShareInfo {
 
 @Injectable()
 export class MoviesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: AccessService,
+  ) {}
 
   private async assertOwned(movieId: string, userId: string) {
     const movie = await this.prisma.movie.findUnique({ where: { id: movieId } });
@@ -165,9 +169,12 @@ export class MoviesService {
     if (!token) throw new NotFoundException('Посилання недійсне');
     const owner = await this.prisma.user.findUnique({
       where: { shareToken: token },
-      select: { id: true },
+      select: { id: true, role: true, blocked: true, modules: true },
     });
-    if (!owner) throw new NotFoundException('Посилання недійсне або відкликане');
+    // Власника заблоковано або йому вимкнули «Кіно» — посилання закрите.
+    if (!owner || !this.access.has(owner, 'movies')) {
+      throw new NotFoundException('Посилання недійсне або відкликане');
+    }
 
     const movies = await this.prisma.movie.findMany({
       where: { userId: owner.id, isCustom: false },

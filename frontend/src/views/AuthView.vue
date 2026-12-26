@@ -22,6 +22,7 @@ async function submit() {
     } else {
       await auth.register(email.value, password.value)
     }
+    // Якщо «Кіно» цьому акаунту вимкнено, роутер сам поведе на першу доступну сторінку.
     router.push({ name: 'wheels' })
   } catch (e) {
     error.value = apiError(e)

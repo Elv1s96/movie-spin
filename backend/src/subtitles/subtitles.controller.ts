@@ -10,6 +10,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { ModuleGuard } from '../access/module.guard';
+import { RequireModule } from '../access/require-module.decorator';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthUser } from '../auth/jwt.strategy';
 import { GeminiService } from '../gemini/gemini.service';
@@ -24,7 +26,8 @@ import {
 
 // Переклад субтитрів: пресети промптів і фонові завдання перекладу. Файл
 // розбирає й збирає назад браузер; перекладає бекенд у черзі, без участі сторінки.
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, ModuleGuard)
+@RequireModule('subtitles')
 @Controller('subtitles')
 export class SubtitlesController {
   constructor(
@@ -35,10 +38,9 @@ export class SubtitlesController {
 
   /** Чи готовий розділ до роботи — щоб сторінка одразу показала причину, якщо ні. */
   @Get('config')
-  config(@CurrentUser() user: AuthUser) {
+  config() {
     return {
       configured: !!this.gemini.apiKey,
-      allowed: this.subtitles.isAllowed(user.email),
       models: this.gemini.models,
     };
   }
@@ -73,8 +75,7 @@ export class SubtitlesController {
    */
   @Post('presets/generate')
   @HttpCode(200)
-  generate(@CurrentUser() user: AuthUser, @Body() dto: GeneratePromptDto) {
-    this.subtitles.assertAllowed(user.email);
+  generate(@Body() dto: GeneratePromptDto) {
     return this.gemini.generatePrompt(dto.title.trim(), dto.language.trim());
   }
 
@@ -87,7 +88,6 @@ export class SubtitlesController {
 
   @Post('jobs')
   createJob(@CurrentUser() user: AuthUser, @Body() dto: CreateJobDto) {
-    this.subtitles.assertAllowed(user.email);
     return this.jobs.create(user.id, dto);
   }
 
@@ -105,7 +105,6 @@ export class SubtitlesController {
   @Post('jobs/:id/resume')
   @HttpCode(200)
   resumeJob(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    this.subtitles.assertAllowed(user.email);
     return this.jobs.resume(id, user.id);
   }
 

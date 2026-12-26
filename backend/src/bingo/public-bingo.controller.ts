@@ -20,6 +20,7 @@ import {
   UpdateBingoBoardDto,
 } from './dto/bingo.dto';
 import { BingoThrottlerGuard } from './bingo-throttler.guard';
+import { BingoCreateGuard } from './bingo-create.guard';
 import {
   BINGO_THROTTLE_CREATE,
   BINGO_THROTTLE_MARK,
@@ -29,6 +30,9 @@ import {
 // Бінго без реєстрації: будь-хто створює дошку, будь-хто з токеном її читає
 // й редагує. Навмисно без JwtAuthGuard — захист тут не авторизація, а
 // непередбачуваний токен, ліміти розміру й частоти запитів з однієї IP.
+// Виняток — створення дошки: якщо адмін зняв із модуля «Бінго» опцію
+// «для всіх», його пускає BingoCreateGuard лише тим, кому модуль увімкнено.
+// Уже створені дошки за посиланням працюють далі для всіх.
 //
 // Ліміти частоти (див. BingoModule) діють лише на цьому контролері:
 // «create» — тільки на створення дошки, «write» — на всі записи разом.
@@ -41,6 +45,7 @@ export class PublicBingoController {
   constructor(private readonly bingo: BingoService) {}
 
   @Post()
+  @UseGuards(BingoCreateGuard)
   @SkipThrottle({ [BINGO_THROTTLE_CREATE]: false, [BINGO_THROTTLE_MARK]: true })
   create(@Body() dto: CreateBingoBoardDto) {
     return this.bingo.create(dto);

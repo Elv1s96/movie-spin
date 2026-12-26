@@ -2,7 +2,8 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
-import { PrismaService } from '../prisma/prisma.service';
+import { AuthService } from './auth.service';
+import type { ModuleKey, Role } from '../access/modules';
 
 export interface JwtPayload {
   sub: string;
@@ -14,13 +15,16 @@ export interface JwtPayload {
 export interface AuthUser {
   id: string;
   email: string;
+  role: Role;
+  /** Модулі, доступні юзеру зараз (роль і опція «для всіх» уже враховані). */
+  modules: ModuleKey[];
 }
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     config: ConfigService,
-    private readonly prisma: PrismaService,
+    private readonly auth: AuthService,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -29,15 +33,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
+  // Юзера читаємо з бази на кожен запит, тож зміна ролі, модулів чи
+  // блокування діє одразу, без перевипуску токена.
   async validate(payload: JwtPayload): Promise<AuthUser> {
-    // Гість — не користувач: у нього немає ні бібліотеки, ні коліс. Такий
-    // токен сюди не пускаємо явно, не покладаючись на те, що sub не знайдеться.
-    if (payload.kind) throw new UnauthorizedException();
-
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
-    });
+    const user = await this.auth.userFromPayload(payload);
     if (!user) throw new UnauthorizedException();
-    return { id: user.id, email: user.email };
+    return user;
   }
 }
