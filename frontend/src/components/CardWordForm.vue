@@ -35,6 +35,10 @@ const props = defineProps<{
   allTags: string[]
   /** Чи доступний Gemini цьому акаунту (GET /api/cards/config). */
   geminiReady: boolean
+  /** Слово, з якого починає нова форма (напр. вибране в тексті пісні). */
+  initialWord?: string
+  /** Підпис кнопки біля «слово вже є в пулі»; типово — «Редагувати його». */
+  existingLabel?: string
 }>()
 const emit = defineEmits<{
   saved: [card: Card]
@@ -85,7 +89,7 @@ const snapshot = () =>
 let initial = ''
 
 function fill(card: Card | null | undefined) {
-  word.value = card?.word ?? ''
+  word.value = card?.word ?? props.initialWord ?? ''
   transcription.value = card?.transcription ?? ''
   // Нове слово: поле відкрите, якщо його так лишили минулого разу.
   showTranscription.value = !!transcription.value || (!card && formFields.transcription)
@@ -110,7 +114,7 @@ fill(props.card)
 const dirty = computed(() =>
   editing.value
     ? snapshot() !== initial || !!tagDraft.value.trim()
-    : !!word.value || !!tagDraft.value || tags.value.length > 0 || meanings.value.length > 0 || !!transcription.value,
+    : word.value !== (props.initialWord ?? '') || !!tagDraft.value || tags.value.length > 0 || meanings.value.length > 0 || !!transcription.value,
 )
 
 watch(word, () => {
@@ -365,7 +369,7 @@ defineExpose({ submit, reset, focusWord, dirty, canSave, saving, filling })
 
     <div v-if="duplicate" class="row">
       <p class="err" role="alert">Слово вже є в пулі.</p>
-      <button v-if="!editing" type="button" class="btn btn-sm" @click="emit('edit-existing', word)">Редагувати його</button>
+      <button v-if="!editing" type="button" class="btn btn-sm" @click="emit('edit-existing', word)">{{ existingLabel ?? 'Редагувати його' }}</button>
     </div>
     <p v-if="formError" class="err" role="alert">{{ formError }}</p>
     <p v-if="fillNote" class="ok">{{ fillNote }}</p>

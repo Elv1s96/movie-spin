@@ -81,6 +81,19 @@ const router = createRouter({
       component: () => import('../views/CardsGameView.vue'),
       meta: { module: 'cards' },
     },
+    // Тексти пісень із перекладом; слова з тексту прив'язуються до карток.
+    {
+      path: '/songs',
+      name: 'songs',
+      component: () => import('../views/SongsView.vue'),
+      meta: { module: 'songs' },
+    },
+    {
+      path: '/songs/:id',
+      name: 'song',
+      component: () => import('../views/SongView.vue'),
+      meta: { module: 'songs' },
+    },
     {
       path: '/wheels/:id',
       name: 'wheel',
@@ -107,6 +120,7 @@ const HOMES: [ModuleKey, string][] = [
   ['movies', 'wheels'],
   ['subtitles', 'subtitles'],
   ['cards', 'cards'],
+  ['songs', 'songs'],
   ['bingo', 'bingo'],
 ]
 function homeRoute(auth: ReturnType<typeof useAuthStore>) {

@@ -1,5 +1,5 @@
 /** Модулі, доступ до яких роздає адмін (дзеркало access/modules.ts на бекенді). */
-export type ModuleKey = 'movies' | 'subtitles' | 'cards' | 'bingo'
+export type ModuleKey = 'movies' | 'subtitles' | 'cards' | 'songs' | 'bingo'
 
 /** owner — головний адмін (один), admin — адмін, user — звичайний юзер. */
 export type Role = 'owner' | 'admin' | 'user'

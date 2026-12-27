@@ -12,6 +12,7 @@ import { GuestAuthModule } from './guest-auth/guest-auth.module';
 import { BingoModule } from './bingo/bingo.module';
 import { SubtitlesModule } from './subtitles/subtitles.module';
 import { CardsModule } from './cards/cards.module';
+import { SongsModule } from './songs/songs.module';
 import { AccessModule } from './access/access.module';
 import { AdminModule } from './admin/admin.module';
 
@@ -35,6 +36,7 @@ import { AdminModule } from './admin/admin.module';
     BingoModule,
     SubtitlesModule,
     CardsModule,
+    SongsModule,
   ],
 })
 export class AppModule {}

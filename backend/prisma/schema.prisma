@@ -33,6 +33,7 @@ model User {
   subtitlePresets SubtitlePreset[]
   subtitleJobs SubtitleJob[]
   cards Card[]
+  songs Song[]
 }
 
 // Загальні опції модуля. forAll = модуль доступний усім без індивідуального
@@ -323,6 +324,7 @@ model Card {
 
   user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   meanings CardMeaning[]
+  songMarks SongMark[]
 
   @@index([userId, createdAt])
 }
@@ -343,4 +345,42 @@ model CardMeaning {
   card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
 
   @@index([cardId, position])
+}
+
+// Пісня: текст із порядковим перекладом, залитий JSON-файлом. Рядки після
+// заливки не редагуються, тож живуть одним Json-полем: [{ original, translation }].
+model Song {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  artist    String?
+  lines     Json
+  // Куплети: [{ title, performers, start, count }] — зрізи списку lines.
+  // null — пісню залито суцільним списком рядків, без поділу.
+  sections  Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  marks SongMark[]
+
+  @@index([userId, createdAt])
+}
+
+// Підсвічене слово чи фраза в рядку пісні, прив'язане до картки.
+// start/end — межі в символах оригіналу рядка (end не включно).
+// Зникає разом із карткою.
+model SongMark {
+  id     String @id @default(cuid())
+  songId String
+  cardId String
+  line   Int
+  start  Int
+  end    Int
+
+  song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
+  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([songId])
+  @@index([cardId])
 }

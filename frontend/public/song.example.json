@@ -1,0 +1,16 @@
+[
+  {
+    "section": "Chorus",
+    "performers": ["Danny", "Charlie Scene"],
+    "lines": [
+      { "original": "Evil, am I evil?", "translation": "Зло, невже я — зло?" },
+      { "original": "Through the empty eyes of you people?", "translation": "У ваших порожніх очах?" }
+    ]
+  },
+  {
+    "section": "Verse 1",
+    "lines": [
+      { "original": "Holy or unholy, I'm nothing, I'm nobody", "translation": "Святий чи грішний — я ніщо, я ніхто." }
+    ]
+  }
+]

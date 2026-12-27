@@ -17,6 +17,8 @@ const inBingo = computed(() => route.path === '/bingo' || route.path.startsWith(
 // фіксованими координатами: на телефоні навігація гортається вбік
 // (overflow-x), і вкладений у неї список обрізався б.
 const inCards = computed(() => route.path === '/cards' || route.path.startsWith('/cards/'))
+// /songs і /songs/:id — теж різні маршрути.
+const inSongs = computed(() => route.path === '/songs' || route.path.startsWith('/songs/'))
 const cardsOpen = ref(false)
 const cardsBtn = ref<HTMLButtonElement | null>(null)
 const cardsMenu = ref<HTMLElement | null>(null)
@@ -89,6 +91,12 @@ function logout() {
         Картки
         <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
+      <router-link
+        v-if="auth.hasModule('songs')"
+        :to="{ name: 'songs' }"
+        :class="{ 'router-link-active': inSongs }"
+        :aria-current="inSongs ? 'page' : undefined"
+      >Пісні</router-link>
       <router-link v-if="auth.isAdmin" :to="{ name: 'admin' }">Адмінка</router-link>
     </nav>
     <Teleport to="body">
@@ -169,7 +177,7 @@ function logout() {
 
 .right { margin-left: auto; display: flex; align-items: center; gap: 14px; min-width: 0; }
 .right .btn { flex: 0 0 auto; }
-/* Довгий e-mail обрізаємо: з шістьма пунктами меню він виштовхував «Вийти» за екран. */
+/* Довгий e-mail обрізаємо: із сімома пунктами меню він виштовхував «Вийти» за екран. */
 .who {
   font-size: 12px; color: var(--ink-faint); letter-spacing: 0.04em;
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

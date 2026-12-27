@@ -5,6 +5,7 @@ export const MODULES = [
   { key: 'movies', title: 'Кіно' },
   { key: 'subtitles', title: 'Субтитри' },
   { key: 'cards', title: 'Картки' },
+  { key: 'songs', title: 'Пісні' },
   { key: 'bingo', title: 'Бінго' },
 ] as const;
 
